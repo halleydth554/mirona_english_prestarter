@@ -45,11 +45,18 @@ Student dùng `http://127.0.0.1:4282/`, Teacher dùng `/management.html#teacher`
 1. Xác minh project mới và lịch sử migration của nó sau khi có quyền. Dừng để đối chiếu schema nếu project đã có bảng ứng dụng hoặc migration riêng. Với Supabase CLI 3.5.0, chạy:
 
 ```powershell
-supabase login
-supabase --workdir backend link --project-ref kwhtwflomsrucznsfllg
-supabase --workdir backend migration list --remote=kwhtwflomsrucznsfllg
-supabase --workdir backend db push --remote=kwhtwflomsrucznsfllg --skip-vault --dry-run
-supabase --workdir backend db push --remote=kwhtwflomsrucznsfllg --skip-vault
+$mironaCli = '/mnt/d/Downloads/mirona-english-v2/.local/linux-cli/package/bin/supabase'
+$mironaBackend = '/mnt/d/Downloads/mirona-english-v2/backend'
+wsl -d Ubuntu-24.04 --exec $mironaCli login --no-browser
+```
+
+M? URL ??ng nh?p m? CLI in ra. Sau khi x?c th?c th?nh c?ng v? ???c duy?t k?t n?i hosted, ti?p t?c trong c?ng c?a s? PowerShell.
+
+```powershell
+wsl -d Ubuntu-24.04 --exec $mironaCli --workdir $mironaBackend link --project-ref kwhtwflomsrucznsfllg
+wsl -d Ubuntu-24.04 --exec $mironaCli --workdir $mironaBackend migration list --remote=kwhtwflomsrucznsfllg
+wsl -d Ubuntu-24.04 --exec $mironaCli --workdir $mironaBackend db push --remote=kwhtwflomsrucznsfllg --skip-vault --dry-run
+wsl -d Ubuntu-24.04 --exec $mironaCli --workdir $mironaBackend db push --remote=kwhtwflomsrucznsfllg --skip-vault
 ```
 
 2. Sau migration, xác minh marker trong SQL Editor. Nếu bảng marker còn trống, chạy một lần lệnh `insert into mirona_v2.environment(name) values ('staging');`. Giá trị `staging` giữ tên marker kỹ thuật hiện có cho hosted Pre-starter và các cổng phát hành hiện hành. Expose hai schema `mirona_api` và `mirona_v2` qua Data API. Migration 004 tạo ba bucket private và các Storage policy tương ứng.
@@ -57,8 +64,8 @@ supabase --workdir backend db push --remote=kwhtwflomsrucznsfllg --skip-vault
 4. Đặt các biến theo `backend/supabase/local/.env.example` trong Edge Function Secrets của đúng project. `MIRONA_WEB_ORIGIN` là `https://halleydth554.github.io`, còn `MIRONA_AUTH_CALLBACK` chứa đường dẫn đầy đủ. Điền `MIRONA_INVITE_DOMAINS` theo email trường. Runtime Supabase cấp các biến nội bộ. Dùng bí mật Drive riêng nếu đã được cấp. Triển khai functions bằng:
 
 ```powershell
-supabase --workdir backend functions deploy mirona-auth --project-ref kwhtwflomsrucznsfllg
-supabase --workdir backend functions deploy mirona-video --project-ref kwhtwflomsrucznsfllg
+wsl -d Ubuntu-24.04 --exec $mironaCli --workdir $mironaBackend functions deploy mirona-auth --project-ref kwhtwflomsrucznsfllg
+wsl -d Ubuntu-24.04 --exec $mironaCli --workdir $mironaBackend functions deploy mirona-video --project-ref kwhtwflomsrucznsfllg
 ```
 
 5. Tạo tổ chức và tài khoản Admin ban đầu bằng Auth Dashboard và quyền vận hành được cấp. Gắn đúng Auth user UUID vào profile, bật Admin, cấp role và grant theo phạm vi. Sau khi Admin đăng nhập AAL2, dùng `backend/supabase/local/provision-beta-roster.sql` với psql, `-v expected_environment=staging` và `-v beta_org=YOUR_ORG_UUID` để chuẩn bị lớp G1 01 nếu cần. Nối hồ sơ với tài khoản, phân công Teacher và bật lớp công khai sau khi xác minh roster. Seed và nội dung review local dành cho môi trường thử.
