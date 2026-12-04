@@ -30,3 +30,5 @@ exports/
 coverage/
 .vite/
 .cache/
+
+README.md
