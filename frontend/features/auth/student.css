@@ -1,0 +1,24 @@
+.student-portal .auth-brand { flex-wrap: wrap; }
+.auth-card.student-portal:has(.student-entry) { width: min(100%, 850px); }
+.student-entry .beta-remember { min-height: 44px; }
+.student-entry .beta-remember input { width: 22px; height: 22px; }
+.staff-sign-in { margin-inline-start: auto; font-size: .95rem; }
+.student-entry {
+  display: grid;
+  grid-template-columns: minmax(120px, 210px) minmax(0, 380px);
+  align-items: center;
+  justify-content: center;
+  gap: clamp(1rem, 5vw, 4rem);
+  padding: clamp(.5rem, 3vw, 2rem) 0;
+}
+.student-entry h1 { margin-top: 0; }
+.student-entry form { max-width: 380px; }
+.student-entry label span { font-size: .86em; margin-inline-start: .35rem; }
+.student-milo { width: 100%; filter: drop-shadow(0 8px 0 #dcecdc); }
+.student-help { font-size: .95rem; }
+.student-portal a.auth-primary { padding: .5rem .9rem; border-radius: .55rem; text-decoration: none; font-weight: 650; }
+@media (max-width: 550px) {
+  .student-entry { grid-template-columns: minmax(0, 380px); gap: .75rem; }
+  .student-milo { width: 88px; justify-self: center; }
+  .staff-sign-in { margin-inline-start: 0; }
+}

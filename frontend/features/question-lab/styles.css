@@ -1,0 +1,32 @@
+:root { font: 16px/1.55 "Segoe UI", system-ui, sans-serif; color: #172e29; background: #eef4f1; }
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+.question-lab { width: min(100%, 74rem); margin: 0 auto; padding: 1.6rem clamp(1rem, 4vw, 2.4rem) 3rem; display: grid; gap: 1rem; }
+.lab-header { display: flex; justify-content: space-between; align-items: start; gap: .75rem; flex-wrap: wrap; padding-bottom: .5rem; }
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(2rem, 5vw, 3.3rem); line-height: 1.1; letter-spacing: -.045em; margin-block: .2rem .5rem; }
+h2 { font-size: 1.15rem; margin-bottom: .65rem; }
+.lab-brand { font-weight: 700; color: #245b4e; }
+.lab-badge { font-size: .875rem; color: #523708; background: #f7e6c3; border-radius: .35rem; padding: .27rem .55rem; }
+.lab-panel { background: #fff; border: 1px solid #cbded4; padding: 1rem; border-radius: .7rem; min-width: 0; }
+.lab-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .7rem; }
+label { display: grid; gap: .24rem; min-width: 0; font-size: .9rem; font-weight: 650; }
+input, select, button { font: inherit; color: inherit; border: 1px solid #8aab9f; border-radius: .42rem; min-height: 44px; padding: .45rem .65rem; background: white; min-width: 0; }
+input, select { width: 100%; font-weight: 400; }
+button { cursor: pointer; font-weight: 650; }
+button:disabled { opacity: .55; cursor: default; }
+.lab-primary { color: white; background: #175447; border-color: #175447; }
+:focus-visible { outline: 3px solid #a36713; outline-offset: 3px; }
+.lab-actions { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; margin: .8rem 0 .25rem; }
+.lab-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; }
+.lab-panel p + p { margin-top: .45rem; }
+.lab-buckets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; margin: .55rem 0; }
+.lab-buckets div { background: #ebf4ef; padding: .5rem; border-radius: .35rem; }
+.lab-buckets dt { text-transform: capitalize; }
+.lab-buckets dd { font-weight: 700; margin: 0; }
+.lab-meta { display: grid; grid-template-columns: minmax(6.5rem, 1fr) minmax(0, 4fr); gap: .45rem .7rem; }
+.lab-meta dt { font-weight: 700; }
+.lab-meta dd { margin: 0; overflow-wrap: anywhere; }
+.lab-issues { padding-left: 1.2rem; }
+.lab-issues span { display: block; font-size: .9rem; overflow-wrap: anywhere; }
+pre { overflow: auto; max-height: 28rem; padding: .65rem; background: #eff4f1; }

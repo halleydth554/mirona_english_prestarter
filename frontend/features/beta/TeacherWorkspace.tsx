@@ -1,0 +1,299 @@
+import { useState } from 'react';
+import { csv } from '../../domain/administration';
+import { rpc } from '../auth/client';
+import type { Connection } from '../auth/client';
+import { GuardianConsent, VideoAdmin, VideoAssignmentEditor, VideoResults } from '../video/StaffVideo';
+import { useSchoolData } from './workspace-data';
+import type { SchoolWorld, SchoolWorkspaceProps } from './workspace-data';
+
+type StaffClass = { id: string; title: string };
+type Learner = { id: string; display_name: string; student_code: string | null; status: string; enrollment_id: string; login_name: string | null };
+type Challenge = { exercise: string; count: number };
+type Version = { revision: number; published: boolean; lesson_version_id: string; challenges: Challenge[] };
+type Teaching = { available: Record<string, number>; can_publish: boolean; versions: Version[] };
+type Result = { session_id: string; display_name: string; lesson: string; started_at: string; completed_at: string | null;
+  attempts: number; first_correct: number; assignment_revision?: number; challenge?: number; retries?: number };
+const exerciseName = (value: string) => value.replaceAll('-', ' ').replace(/^./, letter => letter.toUpperCase());
+
+export default function TeacherWorkspace({ connection, identity }: SchoolWorkspaceProps) {
+  const org = identity.org_id;
+  const [panel, setPanel] = useState('Overview');
+  const [classId, setClass] = useState('');
+  const [lessonId, setLesson] = useState('');
+  const classes = useSchoolData<StaffClass[]>(org, async () => connection.client.schema('mirona_v2').from('classes').select('id,title').eq('org_id', org).eq('status', 'active').order('title'));
+  const actualClass = classes.data?.find(row => row.id === classId) ?? classes.data?.[0];
+  const catalog = useSchoolData<SchoolWorld[]>(org, async () => rpc(connection).rpc('beta_worlds', { p_org: org }));
+  const actualLesson = catalog.data?.find(row => row.lesson_id === lessonId) ?? catalog.data?.[0];
+  const roster = useSchoolData<Learner[]>(actualClass?.id ?? '', async signal => rpc(connection).rpc('beta_roster', { p_org: org, p_class: actualClass?.id }).abortSignal(signal));
+  return <div className="beta-workspace">
+    <h1>{identity.role === 'admin' ? 'Administrator workspace' : 'Teacher workspace'}</h1>
+    <nav className="beta-tools" aria-label="Teacher workspace">
+      {['Overview', 'My Class', 'Lessons', ...(identity.role === 'teacher' ? ['Assignments'] : []), 'Student Results', 'Reports', 'Settings'].map(item =>
+        <button type="button" key={item} aria-pressed={panel === item} onClick={() => setPanel(item)}>{item}</button>)}
+    </nav>
+    <label>Class<select value={actualClass?.id ?? ''} onChange={event => setClass(event.target.value)}>
+      {classes.data?.map(row => <option key={row.id} value={row.id}>{row.title}</option>)}</select></label>
+    {classes.error && <p role="alert">The class list could not be loaded.</p>}
+    {panel === 'Overview' && <p>{actualClass ? 'Open My Class to see the current roster.' : 'No classes are available for this account.'}</p>}
+    {panel === 'My Class' && actualClass && <section className="beta-panel"><h2>{actualClass.title}</h2>
+      {roster.error && <p role="alert">Could not load this roster.</p>}
+      <ul className="beta-reading">{roster.data?.map(row => <LearnerName key={row.id} row={row} org={org} connection={connection} refresh={roster.reload} transfer={identity.role === 'admin' ? { from: actualClass.id, classes: classes.data ?? [] } : undefined} />)}</ul>
+      <AddLearner key={actualClass.id} org={org} group={actualClass.id} connection={connection} refresh={roster.reload} />
+    </section>}
+    {panel === 'My Class' && identity.role === 'admin' && connection.environment.environment === 'local' &&
+      <LocalClassSettings org={org} connection={connection} group={actualClass?.id} refresh={classes.reload} select={setClass} />}
+    {panel === 'Lessons' && <ul>{catalog.data?.map(row => <li key={row.lesson_id}>{row.title} · v{row.version}</li>)}</ul>}
+    {panel === 'Assignments' && actualClass && <section className="beta-panel"><h2>Assignments</h2>
+      <label>Lesson<select value={actualLesson?.lesson_id ?? ''} onChange={event => setLesson(event.target.value)}>
+        {catalog.data?.map(row => <option key={row.lesson_id} value={row.lesson_id}>{row.title}</option>)}</select></label>
+      {actualLesson ? <AssignmentEditor key={actualClass.id + ':' + actualLesson.version_id} org={org}
+        connection={connection} group={actualClass.id} world={actualLesson} /> : <p>No reviewed lesson is available.</p>}
+      {actualLesson && <VideoAssignmentEditor key={'video:' + actualClass.id + ':' + actualLesson.version_id} org={org}
+        connection={connection} group={actualClass.id} version={actualLesson.version_id} />}
+    </section>}
+    {(panel === 'Student Results' || panel === 'Reports') && actualClass &&
+      <ClassResults key={actualClass.id} connection={connection} org={org} group={actualClass.id} exportReport={panel === 'Reports'} />}
+    {panel === 'Student Results' && actualClass && <VideoResults key={'video:' + actualClass.id} connection={connection} org={org} group={actualClass.id} />}
+    {panel === 'Settings' && identity.role === 'admin' && <VideoAdmin connection={connection} org={org} />}
+    {panel === 'Settings' && identity.role === 'teacher' && <p>Ask your school administrator for account or class access changes.</p>}
+  </div>;
+}
+
+function LocalClassSettings({ org, connection, group, refresh, select }: {
+  org: string; connection: Connection; group?: string; refresh: () => void; select: (id: string) => void;
+}) {
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const staff = useSchoolData<{ id: string; name: string }[]>(org, async signal => {
+    const teachers = await connection.client.schema('mirona_v2').from('teachers').select('id').eq('org_id', org).abortSignal(signal);
+    if (teachers.error || !teachers.data?.length) return { error: teachers.error, data: [] };
+    const profiles = await connection.client.schema('mirona_v2').from('profiles').select('id,display_name').eq('org_id', org)
+      .eq('status', 'active').in('id', teachers.data.map(row => row.id)).abortSignal(signal);
+    return { error: profiles.error, data: profiles.data?.map(row => ({ id: row.id, name: row.display_name })) };
+  });
+  async function save(action: 'local_create_class' | 'assign_teacher', args: object) {
+    setBusy(true); setMessage('');
+    try {
+      const reply = await rpc(connection).rpc(action, { ...args, p_org: org });
+      if (reply.error) throw reply.error;
+      if (action === 'local_create_class') { select(reply.data); refresh(); }
+      setMessage(action === 'local_create_class' ? 'Class created.' : 'Teacher assigned.');
+    } catch { setMessage('Could not save the class settings.'); } finally { setBusy(false); }
+  }
+  return <section className="beta-panel"><h2>Class management</h2>
+    <details><summary>Create class</summary><form onSubmit={event => {
+      event.preventDefault();
+      const values = new FormData(event.currentTarget);
+      void save('local_create_class', { p_title: values.get('title'), p_code: values.get('code') });
+    }}><label>Class name<input name="title" required maxLength={80} /></label>
+      <label>Class code<input name="code" required maxLength={16} pattern="[A-Za-z0-9\-]+" /></label>
+      <button disabled={busy}>Create class</button></form></details>
+    {group && !!staff.data?.length && <details><summary>Assign teacher</summary><form onSubmit={event => {
+      event.preventDefault();
+      void save('assign_teacher', { p_class: group, p_teacher: new FormData(event.currentTarget).get('teacher') });
+    }}><label>Teacher<select name="teacher" required><option value="">Choose a teacher</option>
+      {staff.data.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
+      <button disabled={busy}>Assign teacher</button></form></details>}
+    {message && <p role="status">{message}</p>}
+  </section>;
+}
+
+function AddLearner({ org, group, connection, refresh }: { org: string; group: string; connection: Connection; refresh: () => void }) {
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  return <details><summary>Add learner</summary><form onSubmit={event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    setBusy(true); setNotice('');
+    void rpc(connection).rpc('beta_add_student', { p_org: org, p_class: group, p_name: values.get('name'), p_code: values.get('code') })
+      .then(reply => {
+        if (reply.error) setNotice(reply.error.code === '23505' ? 'This student code is already in use.' : 'Could not add this learner.');
+        else { form.reset(); refresh(); setNotice('Learner added. Ask your administrator to connect a sign-in account.'); }
+        setBusy(false);
+      }, () => { setNotice('Could not add this learner.'); setBusy(false); });
+  }}><fieldset disabled={busy}>
+    <label>Display name<input name="name" required maxLength={80} /></label>
+    <label>Roster code<input name="code" required minLength={4} maxLength={16} autoComplete="off" /></label>
+    <button type="submit">Add learner</button></fieldset>
+    {notice && <p role="status">{notice}</p>}
+  </form></details>;
+}
+
+function ClassResults({ group, org, connection, exportReport }: { group: string; org: string; connection: Connection; exportReport: boolean }) {
+  const results = useSchoolData<Result[]>(group, async () => rpc(connection).rpc('beta_results', { p_org: org, p_class: group }));
+  const percent = (row: Result) => row.attempts ? Math.round(row.first_correct * 100 / row.attempts) + '%' : '—';
+  function download() {
+    const url = URL.createObjectURL(new Blob([csv([['Learner', 'Lesson', 'Assignment version', 'Challenge', 'First try', 'Retries', 'Started'],
+      ...(results.data ?? []).map(row => [row.display_name, row.lesson, String(row.assignment_revision ?? ''), String(row.challenge ?? ''),
+        percent(row), String(row.retries ?? ''), row.started_at])])], { type: 'text/csv;charset=utf-8' }));
+    const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'mirona-class-results.csv'; anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+  return <section className="beta-panel"><h2>{exportReport ? 'Reports' : 'Student Results'}</h2>
+    {results.error ? <p role="alert">Class results could not be loaded.</p> : !results.data ? <p role="status">Opening results…</p> :
+      results.data.length ? <>
+        {exportReport && <button type="button" onClick={download}>Download CSV</button>}
+        <ul className="beta-reading">{results.data.map(row => <li key={row.session_id}>
+          <strong>{row.display_name}</strong> · {row.lesson}<p>{row.completed_at ? 'Completed' : 'In progress'} · First try {percent(row)}</p>
+          {row.assignment_revision && <p>Assignment v{row.assignment_revision} · Challenge {row.challenge} · {row.retries} retries</p>}
+          <small>{new Date(row.started_at).toLocaleDateString()}</small>
+        </li>)}</ul>
+      </> : <p>No reviewed school results are available for this class.</p>}
+  </section>;
+}
+
+type Transfer = { from: string; classes: StaffClass[] };
+
+function LearnerName({ row, org, connection, refresh, transfer }: {
+  row: Learner; org: string; connection: Connection; refresh: () => void; transfer?: Transfer;
+}) {
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function change(action: string, args: object) {
+    setBusy(true); setMessage('');
+    try {
+      const reply = await rpc(connection).rpc(action, { p_org: org, ...args });
+      if (reply.error) setMessage(reply.error.code === '23505' ? 'Choose a unique login name for this class.' : 'Could not update this learner.');
+      else refresh();
+    } catch { setMessage('Could not update this learner.'); } finally { setBusy(false); }
+  }
+  return <li><strong>{row.display_name}</strong> <small>{row.student_code} ? {row.status}</small>
+    <details><summary>Edit display name</summary><form onSubmit={event => {
+      event.preventDefault();
+      void change('beta_rename_student', { p_student: row.id, p_name: new FormData(event.currentTarget).get('name') });
+    }}><label>Display name<input name="name" required maxLength={80} defaultValue={row.display_name} /></label>
+      <button disabled={busy}>Save name</button></form></details>
+    <details><summary>Login name and account</summary>
+      {transfer && <p>Profile reference <code className="auth-code">{row.id}</code></p>}
+      <form onSubmit={event => {
+      event.preventDefault();
+      const data = new FormData(event.currentTarget);
+      void change('student_account_settings', { p_enrollment: row.enrollment_id, p_login_name: data.get('login'),
+        p_active: data.get('status') === 'active' });
+    }}><label>Login name<input name="login" required maxLength={80} defaultValue={row.login_name ?? row.display_name} /></label>
+      <label>Account status<select name="status" defaultValue={row.status}>
+        <option value="active">Active</option><option value="inactive">Inactive</option>
+      </select></label><button disabled={busy}>Save account settings</button></form></details>
+    {transfer && transfer.classes.length > 1 && <details><summary>Move to another class</summary><form onSubmit={event => {
+      event.preventDefault();
+      void change('place_student', { p_student: row.id, p_class: new FormData(event.currentTarget).get('class'),
+        p_expected_class: transfer.from });
+    }}><label>New class<select name="class" required><option value="">Choose a class</option>
+      {transfer.classes.filter(group => group.id !== transfer.from).map(group =>
+        <option key={group.id} value={group.id}>{group.title}</option>)}</select></label>
+      <button disabled={busy}>Move learner</button></form></details>}
+    {row.status === 'active' && <DeviceSettings key={row.enrollment_id} org={org} enrollment={row.enrollment_id} connection={connection} />}
+    {transfer && row.status === 'active' && <GuardianConsent connection={connection} org={org} student={row.id} />}
+    {message && <p role="alert">{message}</p>}
+  </li>;
+}
+
+type Device = { id: string; issued_at: string; expires_at: string; status: 'active' | 'pending' | 'used' };
+
+function DeviceSettings({ org, enrollment, connection }: { org: string; enrollment: string; connection: Connection }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [link, setLink] = useState<{ url: string; expires: string; id: string }>();
+  const target = { p_org: org, p_enrollment: enrollment };
+  const devices = useSchoolData<Device[]>(open ? enrollment : '', async signal =>
+    rpc(connection).rpc('student_devices', target).abortSignal(signal));
+
+  async function issue() {
+    setBusy(true); setLink(undefined); setMessage('');
+    try {
+      const reply = await rpc(connection).rpc('issue_student_device', target);
+      if (reply.error || !/^[a-f0-9]{64}$/.test(reply.data?.token)) throw new Error('Link unavailable.');
+      const url = new URL('./', location.href);
+      url.hash = 'activate/' + reply.data.token;
+      setLink({ url: url.href, expires: reply.data.expires_at, id: reply.data.id });
+      devices.reload();
+    } catch { setMessage('Could not create a private link. Check the learner account and your access.'); } finally { setBusy(false); }
+  }
+
+  async function revoke(id: string) {
+    setBusy(true); setMessage('');
+    try {
+      const reply = await rpc(connection).rpc('revoke_student_device', { ...target, p_device: id });
+      if (reply.error) throw reply.error;
+      if (link?.id === id) setLink(undefined);
+      devices.reload();
+    } catch { setMessage('Could not revoke device access.'); } finally { setBusy(false); }
+  }
+
+  return <details onToggle={event => {
+    const expanded = event.currentTarget.open;
+    setOpen(expanded);
+    if (!expanded) setLink(undefined);
+  }}><summary>Device access</summary>
+    <p>Share a private link with the learner’s parent or guardian.</p>
+    <button type="button" disabled={busy} onClick={() => void issue()}>Create private activation link</button>
+    {link && <div className="auth-codes">
+      <label>Private activation link<input readOnly value={link.url} onFocus={event => event.currentTarget.select()} /></label>
+      <p>Expires {new Date(link.expires).toLocaleString()}.</p>
+      <button type="button" onClick={() => setLink(undefined)}>Hide link</button>
+    </div>}
+    {devices.error ? <p role="alert">Device access could not be loaded.</p> :
+      devices.data?.map(device => <div key={device.id} className="beta-tools">
+        <span>{device.status === 'active' ? 'Authorized device' : device.status === 'pending' ? 'Pending link' : 'Used link'} ?
+          Issued {new Date(device.issued_at).toLocaleString()} ? Expires {new Date(device.expires_at).toLocaleString()}</span>
+        <button type="button" disabled={busy} onClick={() => void revoke(device.id)}>Revoke access</button>
+      </div>)}
+    {message && <p role="alert">{message}</p>}
+  </details>;
+}
+
+function AssignmentEditor({ connection, org, group, world }: { connection: Connection; org: string; group: string; world: SchoolWorld }) {
+  const data = useSchoolData<Teaching>(group + world.version_id, async () =>
+    rpc(connection).rpc('beta_assignment_editor', { p_org: org, p_class: group, p_version: world.version_id }));
+  return data.error ? <p role="alert">Assignment configuration is unavailable.</p> : !data.data ?
+    <p role="status">Opening assignment configuration…</p> :
+    <AssignmentForm data={data.data} connection={connection} org={org} group={group} world={world} reload={data.reload} />;
+}
+
+function AssignmentForm({ data, connection, org, group, world, reload }: {
+  data: Teaching; connection: Connection; org: string; group: string; world: SchoolWorld; reload: () => void;
+}) {
+  const latest = data.versions[0];
+  const compatible = latest?.lesson_version_id === world.version_id;
+  const [rows, setRows] = useState<Challenge[]>(compatible ? latest.challenges : []);
+  const [message, setMessage] = useState('');
+  const [preview, setPreview] = useState(false);
+  const [pending, setPending] = useState(false);
+  const types = Object.keys(data.available);
+  const valid = rows.length > 0 && rows.every(row => Number.isInteger(row.count) && row.count > 0 && row.count <= 100 && row.count <= (data.available[row.exercise] ?? 0));
+  const update = (index: number, patch: Partial<Challenge>) => setRows(rows.map((row, i) => i === index ? { ...row, ...patch } : row));
+  async function save(publish: boolean) {
+    setPending(true); setMessage('');
+    try {
+      const reply = await rpc(connection).rpc('beta_save_assignment', { p_org: org, p_class: group, p_version: world.version_id,
+        p_expected: latest?.revision ?? 0, p_challenges: rows, p_publish: publish });
+      if (reply.error) setMessage('Changes could not be saved. Reload the configuration and check availability.');
+      else reload();
+    } finally { setPending(false); }
+  }
+  return <><fieldset data-lesson={world.lesson_id} disabled={pending}>
+    {rows.map((row, index) => <fieldset key={index}><legend>Challenge {index + 1}</legend>
+      <label>Exercise<select value={row.exercise} onChange={event => update(index, { exercise: event.target.value })}>
+        {[...new Set([row.exercise, ...types])].map(type => <option key={type} value={type}>{exerciseName(type)}</option>)}</select></label>
+      <label>Questions<input type="number" min={1} max={100} value={row.count || ''} onChange={event => update(index, { count: Number(event.target.value) })} /></label>
+      <p>{data.available[row.exercise] ?? 0} eligible questions</p>
+      <div className="beta-tools"><button type="button" onClick={() => setRows(rows.filter((_, i) => i !== index))}>Remove</button>
+        <button type="button" disabled={rows.length >= 32} onClick={() => setRows([...rows.slice(0, index + 1), { ...row }, ...rows.slice(index + 1)])}>Duplicate</button>
+        <button type="button" disabled={index === 0} onClick={() => setRows([...rows.slice(0, index - 1), row, rows[index - 1]!, ...rows.slice(index + 1)])}>Move up</button></div>
+    </fieldset>)}
+    <div className="beta-tools">
+      <button type="button" disabled={!types.length || rows.length >= 32} onClick={() => setRows([...rows, { exercise: types[0]!, count: 1 }])}>Add challenge</button>
+      <button type="button" onClick={() => setPreview(!preview)}>Preview as student</button>
+      <button type="button" disabled={!valid} onClick={() => void save(false)}>Save Draft</button>
+      <button type="button" disabled={!valid || !data.can_publish} onClick={() => void save(true)}>Publish Changes</button>
+    </div>
+  </fieldset>{!data.can_publish && <p>Publishing is pending school setup.</p>}{message && <p role="alert">{message}</p>}
+    {preview && <ol>{rows.map((row, i) => <li key={i}>{exerciseName(row.exercise)} · {row.count} questions</li>)}</ol>}
+    <details><summary>Assignment history</summary><ul>{data.versions.map(row => <li key={row.revision}>
+      Version {row.revision} · {row.published ? 'Published' : 'Draft'}
+      {row.lesson_version_id === world.version_id && <button type="button" onClick={() => setRows(row.challenges)}>Use this configuration</button>}
+    </li>)}</ul></details>
+  </>;
+}

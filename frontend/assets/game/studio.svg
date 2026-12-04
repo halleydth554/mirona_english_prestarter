@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 252">
+  <defs>
+    <pattern id="grain" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M1 9l4-2m4-5 2-1" stroke="#633e2e" opacity=".13" stroke-width=".6"/></pattern>
+  </defs>
+  <path fill="#edccae" d="M0 0h440v252H0z"/>
+  <path d="M0 188h440v64H0z" fill="#d9a786"/>
+  <path d="M0 206h440M0 234h440" fill="none" stroke="#a2644a" stroke-opacity=".38"/>
+  <path d="M23 137V70a45 45 0 0 1 90 0v67z" fill="#f8e6b8" stroke="#a46049" stroke-width="6"/>
+  <path d="M68 28v109M26 79h84" stroke="#bb805f" stroke-width="3"/>
+  <path d="M31 119c20-17 30-13 45-4 9-6 20-8 34-4v21H30z" fill="#82936e"/>
+  <path d="M317 45c33 12 63 12 96 5" fill="none" stroke="#956450" stroke-width="2"/>
+  <path d="m322 49 14 3-12 13zm26 6 14 1-7 15zm29 1 14-1-7 14zm26-3 13-3-5 14z" fill="#946a78"/>
+  <path d="M211 21l-36 211m56-210 46 211m-49-113 21 107m-65-22h80" fill="none" stroke="#a3644b" stroke-width="9" stroke-linecap="round"/>
+  <path d="M171 50l112 5-7 132-112-5z" fill="#fff4dc" stroke="#8d634b" stroke-width="3"/>
+  <path d="M175 173l4-114 94 5-6 113z" fill="none" stroke="#e4c7aa" stroke-width="1.5"/>
+  <path d="M225 77l33 31-35 38-33-43z" fill="#ad78a0" stroke="#51445a" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M225 77l-2 69m-33-43 68 5m-35 38c1 12 11 11 13 26" fill="none" stroke="#69506c" stroke-width="1.4"/>
+  <path d="M380 195c3-24-1-32-4-48m4 29c7-18 14-23 22-26m-23 27c-10-16-20-18-28-19" fill="none" stroke="#547358" stroke-width="3" stroke-linecap="round"/>
+  <path d="M385 169c0-14 9-24 22-24-2 14-9 20-22 24zm-10-3c-13-1-22-6-25-17 14-1 22 5 25 17zm4-9c-10-6-13-13-9-24 9 4 12 11 9 24z" fill="#698568"/>
+  <path d="M363 181h32l-5 24h-22z" fill="#bb7559" stroke="#8d5d48" stroke-width="2"/>
+  <path d="M84 209c13-17 49-18 64-2 10 11-7 22-31 23-11 1-20-5-16-11 3-5-8-7-14-5z" fill="#f8e5b8" stroke="#97664d" stroke-width="2"/>
+  <g stroke="#97664d" stroke-width=".9"><circle cx="104" cy="204" r="4" fill="#c15d53"/><circle cx="118" cy="201" r="4" fill="#638466"/><circle cx="132" cy="205" r="4" fill="#b18ba7"/><circle cx="140" cy="213" r="4" fill="#e4b35a"/></g>
+  <path fill="url(#grain)" d="M0 0h440v252H0z"/>
+</svg>

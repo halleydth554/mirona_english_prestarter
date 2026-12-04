@@ -1,0 +1,60 @@
+.number-review, .number-explore { display: grid; gap: 1rem; min-width: 0; }
+.number-review button, .number-explore button, .number-explore select { min-height: 44px; }
+.number-hero button, .number-panel button, .number-panel select, .number-review > .actions button {
+  background: #fdfcf7; color: #223a57; border: 1px solid #88a39d; border-radius: .55rem;
+  font: inherit; font-weight: 700; padding: .45rem .75rem;
+}
+.number-review button:focus-visible, .number-explore button:focus-visible, .number-explore select:focus-visible {
+  outline: 3px solid #92520d; outline-offset: 3px;
+}
+.number-panel button:disabled { opacity: .55; }
+.number-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 5fr);
+  align-items: center;
+  background: #f9e7b5;
+  border: 1px solid #e0ca92;
+  border-radius: 1.15rem;
+  overflow: hidden;
+  color: #223a57;
+}
+.number-hero > div { padding: clamp(.9rem, 4vw, 2rem); }
+.number-hero h1 { margin: .15rem 0; font-size: clamp(2.15rem, 5vw, 4rem); line-height: .98; }
+.number-hero img { width: 100%; height: 100%; min-height: 180px; object-fit: cover; }
+.number-hero .number-primary { background: #295373; color: white; border-color: #254761; }
+.number-panel { background: #fffdf6; border: 1px solid #d3ded2; border-radius: 1rem; padding: clamp(.75rem, 3vw, 1.35rem); }
+.number-panel h2, .number-panel h3 { margin-block: .15rem .55rem; color: #253d5f; }
+.number-panel > header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .55rem; }
+.number-panel label { display: flex; gap: .45rem; align-items: center; }
+.number-picker { display: grid; grid-template-columns: 7rem 1fr; align-items: center; gap: .6rem; margin-block: .6rem; }
+.number-picker > div { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: .35rem; }
+.number-picker button { padding: .2rem .35rem; }
+.number-picker button[aria-pressed='true'] { color: white; background: #315477; border-color: #274460; }
+.number-ticket-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: .8rem; margin-block: .9rem; }
+.number-ticket { display: grid; justify-items: start; align-content: center; gap: .35rem; padding: .75rem 1.2rem;
+  color: #323b53; border: 2px dashed #a46e3a; background: #fcecbd; border-radius: .6rem; font-size: clamp(1.15rem, 3vw, 1.65rem); }
+.number-numeral { line-height: 1; font-size: clamp(3.5rem, 10vw, 6rem); font-weight: 800; }
+.number-counting { align-self: center; }
+.number-cargo { display: flex; flex-wrap: wrap; gap: .75rem; }
+.number-cargo > div { padding: .55rem; background: #e6eee5; border: 1px solid #b8cbbd; border-radius: .65rem; }
+.number-load { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .22rem; }
+.number-load img { width: clamp(26px, 5vw, 46px); height: auto; aspect-ratio: 1; }
+.number-patterns > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+.number-patterns article { border-left: .3rem solid #759a91; background: #edf3ec; border-radius: .45rem; padding: .7rem; }
+.number-example { display: inline-grid; place-items: center; min-width: 3rem; padding: .3rem; border: 1px solid #a46e3a;
+  border-radius: .4rem; background: #fcecbd; color: #253d5f; font-weight: 800; font-size: 1.7rem; }
+.number-equation { color: #253d5f; font-size: clamp(1.5rem, 4vw, 2.15rem); font-weight: 800; margin-block: .5rem; }
+.number-challenges { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: .65rem; list-style: none; padding: 0; }
+.number-challenges button { display: grid; justify-items: start; width: 100%; text-align: left; gap: .28rem;
+  padding: .7rem; background: #e4ede8; border: 1px solid #a7c7bb; border-bottom: 3px solid #7f9e94; color: #253d5f; }
+.number-challenges img { width: 86px; height: 48px; object-fit: contain; object-position: left; border-radius: .25rem; }
+.number-challenges small { color: #3a5956; }
+.collection-shelf[data-collection='number-express'] li { border-bottom: .35rem solid #596575; border-radius: .55rem .55rem .28rem .28rem; }
+.collection-shelf[data-collection='number-express'] li[data-earned='true'] { background: #f7df9e; color: #253d5f; }
+@media (max-width: 680px) {
+  .number-hero { grid-template-columns: 1fr; }
+  .number-hero img { max-height: 195px; }
+  .number-picker { grid-template-columns: 1fr; gap: .2rem; }
+  .number-picker > div { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .number-ticket-layout, .number-patterns > div { grid-template-columns: 1fr; }
+}

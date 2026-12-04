@@ -1,0 +1,44 @@
+project_id = "mirona-english-v2-standalone"
+[api]
+enabled = true
+port = 45431
+schemas = ["mirona_api", "mirona_v2"]
+max_rows = 1000
+[db]
+port = 45432
+shadow_port = 45430
+major_version = 17
+[studio]
+enabled = true
+port = 45433
+[local_smtp]
+enabled = true
+port = 45434
+[storage]
+enabled = true
+file_size_limit = "8MiB"
+[auth]
+enabled = true
+site_url = "http://127.0.0.1:4282"
+additional_redirect_urls = ["http://127.0.0.1:4282/auth.html"]
+jwt_expiry = 900
+enable_signup = false
+enable_anonymous_sign_ins = false
+minimum_password_length = 12
+enable_refresh_token_rotation = true
+[auth.email]
+enabled = true
+enable_confirmations = true
+otp_expiry = 900
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+[edge_runtime.secrets]
+MIRONA_ENVIRONMENT = "local"
+MIRONA_WEB_ORIGIN = "http://127.0.0.1:4282"
+MIRONA_AUTH_CALLBACK = "http://127.0.0.1:4282/auth.html"
+MIRONA_INVITE_DOMAINS = "example.test"
+[functions.mirona-auth]
+verify_jwt = false
+[functions.mirona-video]
+verify_jwt = false

@@ -1,0 +1,47 @@
+.game-tutorial {
+  width: min(680px, calc(100% - 1rem));
+  max-height: calc(100% - 1rem);
+  padding: 0;
+  border: 2px solid #b7d3c9;
+  border-radius: 1rem;
+  background: #fffdf7;
+  color: #203b34;
+}
+.game-tutorial::backdrop { background: #142c30a6; }
+.game-tutorial header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .65rem;
+  background: #dceee3;
+  padding: .65rem 1rem;
+}
+.game-tutorial[data-concept='number-express'] header { background: #fae3a3; color: #27365a; }
+.game-tutorial header p { margin: 0; font-weight: 800; }
+.game-tutorial header h2 { margin: .1rem 0; }
+.game-tutorial header img { width: 54px; height: 54px; object-fit: contain; }
+.tutorial-body { padding: .7rem 1rem 1rem; }
+.tutorial-body > ol { margin: 0 0 .65rem; padding-inline-start: 1.35rem; }
+.tutorial-demo, .tutorial-controls { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.tutorial-demo { margin: 0 0 .6rem; padding: .5rem; border-radius: .75rem; background: #eaf2f2; justify-content: center; }
+.tutorial-demo-before, .tutorial-demo-after { border-radius: .5rem; background: #fff; border: 2px solid #a7c6c5; padding: .35rem .55rem; font-weight: 800; }
+.tutorial-demo-after { background: #f9edc9; animation: tutorial-focus 2.8s ease-in-out infinite; }
+.tutorial-locomotive { width: 62px; height: auto; }
+.tutorial-illustration, .tutorial-illustration > span { display: inline-flex; align-items: center; gap: .15rem; }
+.tutorial-illustration img, .tutorial-illustration svg { width: 27px; height: 27px; color: #44796a; }
+.game-tutorial[data-concept='number-express'] .tutorial-demo[data-exercise='matching-pairs'] > span:not([aria-hidden]) {
+  border-style: dashed;
+}
+.game-tutorial .tutorial-demo[data-exercise='balloon-pop'] .tutorial-demo-after {
+  min-width: 2.55rem; border-radius: 50%; text-align: center;
+}
+.tutorial-controls { margin-block: .55rem; }
+.tutorial-controls button, .tutorial-controls select { min-height: 44px; border-radius: .55rem; border: 1px solid #87a497;
+  background: #fcfcf7; color: #243d37; font: inherit; font-weight: 700; padding: .3rem .65rem; }
+.tutorial-controls button:focus-visible, .tutorial-controls select:focus-visible { outline: 3px solid #92520d; outline-offset: 3px; }
+.tutorial-controls label { display: flex; gap: .35rem; align-items: center; }
+.tutorial-controls .tutorial-start { color: white; background: #275750; }
+.tutorial-sample { margin-top: .8rem; border-top: 2px dashed #b7d3c9; }
+.tutorial-sample h3 { margin-block: .5rem; }
+@keyframes tutorial-focus { 0%, 65%, 100% { outline: 2px solid transparent; } 35% { outline: 2px solid #82550a; } }
+@media (prefers-reduced-motion: reduce) { .tutorial-demo-after { animation: none; outline: 2px solid #82550a; } }

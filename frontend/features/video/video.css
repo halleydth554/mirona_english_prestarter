@@ -1,0 +1,8 @@
+.video-panel { margin-block: 1rem; padding: .85rem; border: 1px solid #bfd3c7; border-radius: .8rem; }
+.video-panel video { display: block; max-width: 100%; width: min(100%, 36rem); max-height: 60vh; background: #142b24; border-radius: .5rem; }
+.video-panel video[hidden] { display: none; }
+.video-panel .video-check { display: flex; align-items: center; gap: .5rem; min-height: 44px; }
+.video-panel .video-check input { width: auto; min-height: 1rem; }
+.video-panel textarea { width: 100%; min-height: 6rem; font: inherit; padding: .5rem; }
+.video-notice { white-space: pre-wrap; overflow-wrap: anywhere; }
+.video-panel progress { width: min(24rem,100%); }

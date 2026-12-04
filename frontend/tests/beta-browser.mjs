@@ -1,0 +1,145 @@
+import { selectOption } from './chrome-select.mjs';
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
+
+export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport, click, choose, fill, image, bounds }) {
+  const directory = resolve('docs/design-review/phase-6d1');
+  await mkdir(directory, { recursive: true });
+  for (const width of [320, 390, 768, 1440]) {
+    await viewport(width, 920, width <= 390);
+    await go(beta, 'School sign-in is unavailable');
+    await bounds(width);
+    await see('Your name');
+    assert.ok(await value('document.querySelector("fieldset").disabled && !document.body.innerText.includes("Student code")'));
+    if (width === 390 || width === 1440) await image('student-login-' + width, directory);
+  }
+  assert.ok(await value('document.querySelector(".staff-sign-in").href.endsWith("/mirona_english_prestarter/auth.html#teacher")'));
+  await go(beta + 'auth.html#teacher', 'Teacher Login');
+  await image('teacher-login-1440', directory);
+  const { identifier } = await rpc('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+    if (!location.pathname.startsWith('/mirona_english_prestarter/') || !location.search.includes('ui-fixture')) return;
+    const host='http://127.0.0.1:45431';
+    const teacher=location.pathname.endsWith('/auth.html');
+    const id='00000000-0000-4000-8000-000000000001', org='00000000-0000-4000-8000-000000000002';
+    const user={id, aud:'authenticated', role:'authenticated', email:'ui@example.test', app_metadata:{}, user_metadata:{}};
+    const payload=btoa(JSON.stringify({sub:id,exp: Math.floor(Date.now()/1000)+3600})).replace(/=+$/,'');
+    const key='mirona-v2:auth:local:'+new URL(host).host;
+    if(teacher) sessionStorage.setItem(key,JSON.stringify({access_token:'e30.'+payload+'.fixture',refresh_token:'browser-fixture',expires_at:Math.floor(Date.now()/1000)+3600,user}));
+    const worlds=['Alphabet Island','Number Express','Little Artist Studio'].map((title,i)=>({lesson_id:'lesson-'+i,
+      version_id:'version-'+i, version:1, lesson_slug:title.toLowerCase().replaceAll(' ','-'),title,summary:['Letters A–Z','Count and order','Explore five colors'][i],lesson_number:i+1}));
+    let drafts={};
+    let names=Array.from({length:7},(_,i)=>({id:'learner-'+i,display_name:'Fixture learner '+(i+1),student_code:'UI-0'+(i+1),status:'active'}));
+    const actualFetch=window.fetch.bind(window);
+    const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
+    window.fetch=async(input,init)=>{
+      const url=new URL(typeof input==='string'||input instanceof URL? input:input.url,location.href);
+      if(url.pathname.endsWith('/auth-config.json'))return json({environment:'local',url:host,publishableKey:'sb_publishable_ui_fixture',webOrigin:location.origin});
+      if(url.origin!==host)return actualFetch(input,init);
+      const endpoint=url.pathname.split('/').at(-1), args=typeof init?.body==='string'?JSON.parse(init.body):{};
+      switch(endpoint){
+        case 'environment':return json('local');
+        case 'user':return json(user);
+        case 'me':return json([{org_id:org,profile_id:id,display_name:'Fixture learner',role:'teacher',status:'active'}]);
+        case 'student_login_classes':return json([{id,title:'Fixture class'}]);
+        case 'mirona-auth':return json({ok:true});
+        case 'public_student_worlds':return json(worlds);
+        case 'public_student_explore':return json([{id:'item-1',text:'Reviewed text'}]);
+        case 'classes':return json([{id:'fixture-class',title:'Fixture class'}]);
+        case 'beta_worlds':return json(worlds);
+        case 'beta_roster':return json(names);
+        case 'beta_rename_student':names=names.map(n=>n.id===args.p_student?{...n,display_name:args.p_name}:n);return json(null);
+        case 'beta_assignment_editor':return json({available: {'matching-pairs':12,'count-and-match':10,'coloring-game':15},
+          can_publish:false,versions:drafts[args.p_version]??[]});
+        case 'beta_save_assignment':drafts[args.p_version]=[{revision:(drafts[args.p_version]?.length??0)+1,published:false,
+          lesson_version_id:args.p_version,challenges:args.p_challenges},...(drafts[args.p_version]??[])];return json(1);
+        case 'beta_results':return json([]);
+        case 'close_session':return json(null);
+        case 'logout':return json({});
+        default:return json({message:'Fixture API route unavailable'},404);
+      }
+    };
+  })()` });
+  try {
+    const fixture = beta + '?ui-fixture=1';
+    await go(fixture, 'Your name');
+    await waitFor('!document.querySelector("fieldset").disabled', 'school connection');
+    await viewport(1440, 920);
+    await image('student-login-1440-ui-fixture', directory);
+    await viewport(390, 920, true);
+    await image('student-login-390-ui-fixture', directory);
+    await fill('input[name=name]', '  Fixture   learner ');
+    await click('Let’s Go');
+    await see('My Learning Worlds');
+    await see('Hello, Fixture learner!');
+    await see('Class: Fixture class');
+    assert.equal(await value('document.querySelectorAll(".beta-worlds article").length'), 3);
+    assert.ok(await value('!(/Alphabet Warm-up|Teacher review|Rewards/.test(document.body.innerText))'));
+    await bounds(390);
+    await image('homepage-390-ui-fixture', directory);
+    await viewport(1440, 920);
+    await image('homepage-1440-ui-fixture', directory);
+    await go(fixture + '#student/lessons/number-express', 'Reviewed text');
+    await rpc('Page.reload');
+    await see('Reviewed text');
+    await value('Object.defineProperty(navigator,"onLine",{configurable:true,value:false}); window.dispatchEvent(new Event("offline")); true');
+    await see('You’re offline.');
+    await see('Reviewed text');
+    await value('delete navigator.onLine; window.dispatchEvent(new Event("online")); true');
+    await go(fixture, 'My Learning Worlds');
+    await see('Continue Number Express');
+    await value('document.querySelector(".beta-welcome summary").click()');
+    await click('Switch Student');
+    await waitFor('!document.querySelector("fieldset").disabled', 'student switch');
+    assert.ok(await value('!localStorage.getItem("mirona-v2:basic-learner")'));
+    await fill('input[name=name]', 'Another learner');
+    await value('document.querySelector("input[type=checkbox]").click()');
+    await click('Let’s Go');
+    await see('Hello, Another learner!');
+    assert.ok(await value('!localStorage.getItem("mirona-v2:basic-learner") && sessionStorage.getItem("mirona-v2:basic-learner")'));
+    await rpc('Page.navigate', { url: fixture + '#activate/invalid-ui-fixture' });
+    await see('Set up this device');
+    assert.equal(await value('location.hash'), '');
+    assert.equal(await value('document.querySelector(".student-entry button").disabled'), true);
+    await go(beta + 'auth.html?ui-fixture=2#teacher', 'Teacher workspace');
+    await see('Open My Class');
+    await image('teacher-overview-ui-fixture', directory);
+    await click('My Class');
+    await see('Fixture learner 7');
+    await image('roster-ui-fixture', directory);
+    await value('document.querySelector(".beta-reading details summary").click()');
+    await image('edit-roster-ui-fixture', directory);
+    await fill('.beta-reading details[open] input', 'Edited fixture learner');
+    await click('Save name');
+    await see('Edited fixture learner');
+    await click('Assignments');
+    for (const [i, exercise] of ['matching-pairs', 'count-and-match', 'coloring-game'].entries()) {
+      await selectOption(rpc, value, '.beta-panel select', i);
+      await waitFor('document.querySelector(".beta-panel fieldset[data-lesson]")?.dataset.lesson === ' +
+        JSON.stringify('lesson-' + i), 'assignment configuration for the selected fixture lesson');
+      await click('Add challenge');
+      await choose('.beta-panel fieldset select', exercise);
+      await fill('.beta-panel input[type=number]', '3');
+      await image('builder-' + (i + 1) + '-ui-fixture', directory);
+      await click('Duplicate', '.beta-panel fieldset fieldset button');
+      await waitFor('document.querySelectorAll(".beta-panel fieldset fieldset").length === 2', 'duplicated challenge');
+      await click('Move up', '.beta-panel fieldset fieldset button');
+      await click('Remove', '.beta-panel fieldset fieldset button');
+      await click('Preview as student');
+      await see('3 questions');
+      await image('preview-ui-fixture', directory);
+      await click('Save Draft');
+      await waitFor('document.querySelector(".beta-panel details")?.textContent.includes("Version 1 · Draft") && document.querySelector(".beta-panel input[type=number]")?.value === "3"', 'saved draft and version history');
+      await value('document.querySelector(".beta-panel details summary").click()');
+      await see('Version 1 · Draft');
+      assert.ok(await value('Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="Publish Changes").disabled'));
+      await image('history-ui-fixture', directory);
+    }
+    await click('Student Results');
+    await see('No reviewed school results are available');
+    await image('results-ui-fixture', directory);
+  } finally {
+    await rpc('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  }
+  console.log('PASS Beta login, Basic Practice restore/switch/offline, activation routing, and staff draft forms. Synthetic browser UI fixtures, no Supabase acceptance.');
+}

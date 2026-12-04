@@ -1,0 +1,21 @@
+.color-world-review { --studio-accent: #285b4a; --world-border: #a9bfaa; --world-paper: #f4f8e9; }
+.color-world-review.rainbow-safari { --studio-accent: #704121; --world-border: #c8aa7e; --world-paper: #fff6e5; }
+.color-world-hero { display: grid; grid-template-columns: .9fr 1.1fr; overflow: hidden; border-radius: 1.25rem; border: 1px solid var(--world-border); background: var(--world-paper); }
+.color-world-hero > div { align-self: center; padding: clamp(1.1rem, 4vw, 3rem); }
+.color-world-hero h1 { margin: 0; font-size: clamp(2rem, 5vw, 4rem); line-height: 1.04; color: var(--studio-accent); }
+.color-world-hero button { margin-top: .4rem; min-height: 44px; padding: .55rem 1rem; border-radius: .65rem; border: 1px solid var(--studio-accent); background: var(--studio-accent); color: #fff; font: inherit; font-weight: 700; }
+.color-world-hero img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.color-world-review .studio-panel { border-color: var(--world-border); }
+.color-world-review .studio-challenges button { border-color: var(--world-border); background: var(--world-paper); color: var(--studio-accent); }
+.color-world-review .studio-color-tabs button[aria-pressed=true] { background: var(--world-paper); outline-color: var(--studio-accent); }
+.color-world-review .studio-dialogue { background: var(--world-paper); border-left-color: var(--world-border); }
+.color-world-tabs, .color-world-stops { display: flex; flex-wrap: wrap; gap: .55rem; padding: 0; list-style: none; }
+.color-world-tabs button, .color-world-stops button { min-block-size: 44px; border: 1px solid var(--world-border); background: var(--world-paper); padding: .45rem .8rem; border-radius: .55rem; color: var(--studio-accent); font-weight: 700; }
+.color-world-tabs button[aria-pressed=true] { background: var(--studio-accent); color: white; }
+.color-world-field { display: grid; grid-template-columns: minmax(0, 2fr) minmax(72px, 1fr); gap: 1rem; align-items: center; }
+.color-world-field .educational-mark { width: min(100%, 11rem); height: auto; aspect-ratio: 1; justify-self: center; color: #3a342e; }
+.color-world-field .educational-mark svg { width: 100%; height: auto; }
+@media (max-width: 640px) {
+  .color-world-hero { grid-template-columns: 1fr; }
+  .color-world-hero img { max-height: 16rem; object-position: center 53%; }
+}

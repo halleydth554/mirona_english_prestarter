@@ -1,0 +1,38 @@
+.journey { display:grid; gap:1rem; min-width:0; }
+.journey-panel, .journey-note, .collection-shelf { padding:clamp(.9rem,3vw,1.6rem); border:1px solid #bacdc0; border-radius:1rem; background:#fffdf7; color:#203c34; min-width:0; }
+.journey-panel h2, .collection-shelf h2 { margin:0 0 .55rem; }
+.journey-panel p, .collection-shelf p { margin:.55rem 0; overflow-wrap:anywhere; }
+.journey-panel pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:22rem; overflow:auto; }
+.journey .journey-fields, .practice-lab-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:.75rem; margin:0 0 1rem; }
+.journey-fields label, .practice-lab-fields label { display:grid; gap:.22rem; min-width:0; }
+.journey-fields select, .practice-lab-fields select, .practice-lab-fields input:not([type=checkbox]) { width:100%; min-height:46px; padding:.5rem .55rem; border:1px solid #729b87; border-radius:.6rem; background:#fff; color:#203c34; font:inherit; }
+.journey-actions { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center; margin-top:.25rem; }
+.journey-panel button, .journey-actions>button, .journey-note button, .practice-lab-tools button { font:inherit; font-weight:700; min-height:46px; padding:.58rem .9rem; border-radius:.65rem; background:#225a49; border:1px solid #225a49; color:#fff; cursor:pointer; }
+.journey-panel button.journey-secondary, .journey-actions>button.journey-secondary { background:#fffdf7; color:#225a49; }
+.journey button:disabled { opacity:.55; cursor:default; }
+.journey :focus-visible, .practice-lab-tools :focus-visible { outline:3px solid #995007; outline-offset:3px; }
+.journey-running { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,13rem); gap:.65rem; align-items:center; background:#e9f2e4; }
+.journey-running p:last-child { grid-column:1/-1; }
+.journey-running progress { accent-color:#225a49; inline-size:100%; }
+.journey-results { background:#e9f2e4; }
+.journey-kicker { font-weight:700; color:#225a49; }
+.journey-results>ul { padding-left:1.2em; }
+.journey-new-item { display:flex; align-items:center; gap:.8rem; margin:.9rem 0; padding:.55rem .75rem; border:1px solid #c6a57a; border-radius:.7rem; background:#fff2cd; }
+.journey-new-item>span { display:grid; place-items:center; min-width:3.1rem; min-height:3.1rem; padding:.15rem .4rem; border:1px solid #a47738; border-radius:.4rem; background:#f3daa1; font-size:1.7rem; font-weight:700; }
+.journey-new-item p { margin:0; }
+.journey-results .collection-shelf { margin-top:1rem; }
+.collection-shelf ul { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,5.6rem),1fr)); gap:.5rem; padding:0; list-style:none; }
+.collection-shelf li { display:grid; align-content:center; gap:.15rem; min-height:5rem; padding:.35rem; text-align:center; border-radius:.55rem; background:#f4eee0; border:1px dashed #b4a382; overflow-wrap:anywhere; }
+.collection-shelf li[data-earned=true] { background:#f6dfa7; border:1px solid #a47738; }
+.collection-shelf li>span { font-size:1.7rem; line-height:1.1; font-weight:700; }
+.collection-shelf[data-collection=alphabet-island] { --item-edge:#927650; }
+.collection-shelf[data-collection=alphabet-island] li[data-earned=true] { box-shadow:inset 0 0 0 3px #eed099; border-color:var(--item-edge); }
+.collection-shelf[data-collection=number-express] li[data-earned=true] { color:#183d3a; background:#baddd6; border-color:#457c76; }
+.collection-shelf[data-collection=little-artist-studio] li[data-earned=true] { border:4px double #93634a; background:#f3dbca; }
+.collection-shelf[data-collection=shape-galaxy] li[data-earned=true] { color:#fff; border-color:#687fa9; background:#253960; }
+.practice-lab { width:min(72rem,100%); padding:1rem; margin:auto; display:grid; gap:1rem; }
+.practice-lab, .practice-lab * { box-sizing:border-box; }
+.practice-lab h1 { margin:.15rem 0; }
+.practice-lab-tools { margin-bottom:.2rem; }
+.practice-lab-tools .journey-actions label { display:inline-flex; align-items:center; gap:.25rem; min-height:44px; }
+@media(max-width:480px) { .journey-running { grid-template-columns:1fr; } }

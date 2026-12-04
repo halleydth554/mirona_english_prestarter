@@ -1,0 +1,13 @@
+.lab { max-width:1180px; }
+.lab h2 { font-size:1.45rem; }
+.lab-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,.84fr); gap:14px; margin-top:14px; align-items:start; }
+.lab-controls { display:grid; gap:10px; align-content:start; }
+.lab-controls label { display:grid; gap:4px; font-weight:700; min-width:0; }
+.lab-controls select,.lab-controls textarea,.lab-controls input { width:100%; min-height:48px; padding:7px; font:inherit; border:1px solid #95a58b; border-radius:8px; background:var(--paper); }
+.lab-controls textarea { min-height:72px; }
+.lab-voices { display:grid; gap:7px; margin-top:8px; }
+.lab-voice { display:flex; justify-content:space-between; align-items:center; gap:7px; padding:4px 0; border-bottom:1px solid var(--line); }
+.lab-voice div { min-width:0; overflow-wrap:anywhere; }
+.lab-voice span { display:block; color:var(--muted); }
+.lab button:disabled { opacity:.55; }
+@media(max-width:720px) { .lab-grid { grid-template-columns:1fr; } }

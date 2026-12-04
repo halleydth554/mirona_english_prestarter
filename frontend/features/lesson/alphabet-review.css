@@ -1,0 +1,34 @@
+.island-review { display:grid; gap:1.2rem; }
+.island-review-status { margin:0; color:#29584b; font-size:.86rem; font-weight:700; }
+.island-hero { position:relative; display:grid; grid-template-columns:minmax(15rem,.8fr) 1.35fr; overflow:hidden; border-radius:1.5rem; background:#f8f0d6; border:1px solid #d6d4b6; }
+.island-hero>div { padding:clamp(1.1rem,4vw,3rem); align-self:center; }
+.island-hero h1 { margin:0; max-width:9ch; line-height:.96; font-size:clamp(2.4rem,6.6vw,5.5rem); color:#174438; }
+.island-hero p { max-width:24ch; margin:.8rem 0 1.1rem; color:#244438; }
+.island-landscape { width:100%; height:100%; min-height:19rem; object-fit:cover; display:block; }
+.island-milo { position:absolute; width:clamp(3.2rem,10vw,6.5rem); bottom:.8rem; right:.8rem; filter:drop-shadow(0 .15rem .15rem #1235); }
+.island-review button:not(.letter-choice):not(.exercise-game button):not(.journey-panel button) { font:inherit; font-weight:700; padding:.65rem 1rem; min-height:2.8rem; border:1px solid #29755e; border-radius:.7rem; color:#174438; background:#fffdf3; cursor:pointer; }
+.island-hero button { box-shadow:0 3px 0 #29755e; }
+.island-challenge-menu h2 { margin:0 0 .75rem; }
+.island-challenge-menu ul { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap:.65rem; padding:0; margin:0; list-style:none; }
+.island-challenge-menu li button { width:100%; display:grid; grid-template-columns:auto 1fr; align-items:center; gap:.15rem .65rem; text-align:left; }
+.island-challenge-menu li button span { grid-row:span 2; display:grid; place-content:center; min-width:3rem; min-height:3rem; border-radius:.5rem; background:#f7df9b; font-size:1.55rem; }
+.island-challenge-menu li:nth-child(2) button span { background:#bfe3d1; }
+.island-challenge-menu li:nth-child(3) button span { background:#f8cab3; }
+.explore-vocabulary { width:min(12rem,100%); aspect-ratio:1; object-fit:contain; border-radius:.9rem; }
+.island-review .alphabet-stage, .assignment-student .alphabet-stage { display:flex; flex-wrap:wrap; align-items:center; gap:1rem; scroll-margin-top:.75rem; }
+.island-review .explore-speed, .assignment-student .explore-speed { display:flex; align-items:center; gap:.6rem; }
+.island-review .explore-speed select, .assignment-student .explore-speed select { min-height:44px; padding:.4rem .55rem; border:1px solid #507368; border-radius:.45rem; font:inherit; background:#fffdf3; color:#174438; }
+.island-review .literacy-letter, .assignment-student .literacy-letter { font-size:clamp(2.2rem,7vw,5.25rem); line-height:1.2; }
+.island-review .letter-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(44px,1fr)); gap:.45rem; }
+.island-review .letter-choice { min-width:44px; min-height:46px; }
+.exercise-game[data-concept=alphabet-island] .balloons .exercise-tile:nth-child(1n) { background-color:#f7c26b; }
+.exercise-game[data-concept=alphabet-island] .balloons .exercise-tile:nth-child(2n) { background-color:#97d9c5; }
+.exercise-game[data-concept=alphabet-island] .balloons .exercise-tile:nth-child(3n) { background-color:#f8ae96; }
+.exercise-game[data-concept=alphabet-island] .token-slot .exercise-tile, .exercise-game[data-concept=alphabet-island] .placement-tray .exercise-tile { background:#fbebc7; }
+.exercise-game[data-concept=alphabet-island] .exercise-visual { width:min(13rem,100%); border-radius:1rem; }
+.exercise-game[data-concept=alphabet-island] .scene-object img { width:5rem; height:5rem; border-radius:.55rem; }
+@media(max-width:640px) {
+  .island-hero { grid-template-columns:minmax(0,1fr); }
+  .island-hero h1 { max-width:none; }
+  .island-landscape { min-height:0; height:clamp(10rem,45vw,16rem); }
+}
