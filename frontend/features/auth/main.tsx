@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import mark from '../../assets/branding/mark.svg';
 import { authURL, closeSession, connect, label, rpc } from './client';
 import type { Connection, Identity } from './client';
+import { useSchoolData } from '../beta/workspace-data';
 import './styles.css';
 import '../beta/beta.css';
 
@@ -195,8 +196,33 @@ function Mfa({ connection, done }: { connection: Connection; done: () => void })
 
 function ProvisionAccount({ identity, connection }: { identity: Identity; connection: Connection }) {
   const [mode, setMode] = useState<'teacher' | 'student'>('teacher');
+  const [profile, setProfile] = useState('');
   const [saved, setSaved] = useState(false);
+  const profiles = useSchoolData<{ profile_id: string; display_name: string; roster_code: string | null }[]>(
+    identity.org_id + ':' + mode, async signal => rpc(connection).rpc('account_connection_profiles', {
+      p_org: identity.org_id, p_role: mode,
+    }).abortSignal(signal),
+  );
   return <section className="auth-tools"><h2>Connect an account</h2>
+    <details><summary>Create teacher profile</summary>
+      <Form text="Create teacher profile" action={async form => {
+        const result = await rpc(connection).rpc('create_teacher_profile', {
+          p_org: identity.org_id, p_name: formValue(form, 'name'),
+        });
+        requireOk(result);
+        setSaved(false);
+        setMode('teacher');
+        setProfile(result.data);
+        profiles.reload();
+      }}><label>Teacher name<input name="name" required maxLength={80} autoComplete="off" /></label></Form>
+    </details>
+    <label>Account type<select value={mode} onChange={event => {
+      setSaved(false);
+      setProfile('');
+      setMode(event.target.value === 'student' ? 'student' : 'teacher');
+    }}>
+      <option value="teacher">Teacher invitation</option><option value="student">Learner without email</option>
+    </select></label>
     <Form text={mode === 'teacher' ? 'Send staff invitation' : 'Create learner account'} action={async form => {
       setSaved(false);
       const result = await connection.client.functions.invoke('mirona-auth', { body: {
@@ -204,12 +230,21 @@ function ProvisionAccount({ identity, connection }: { identity: Identity; connec
         orgId: identity.org_id, profileId: formValue(form, 'profile').trim(), email: formValue(form, 'email').trim(),
       } });
       requireOk(result);
+      setProfile('');
       setSaved(true);
+      profiles.reload();
     }}>
-      <label>Account type<select value={mode} onChange={event => { setSaved(false); setMode(event.target.value === 'student' ? 'student' : 'teacher'); }}>
-        <option value="teacher">Teacher invitation</option><option value="student">Learner without email</option>
+      <label>{mode === 'teacher' ? 'Teacher profile' : 'Learner profile'}<select name="profile" required
+        value={profiles.data?.some(item => item.profile_id === profile) ? profile : ''}
+        onChange={event => setProfile(event.target.value)}>
+        <option value="">{profiles.error ? 'Profiles could not be loaded' :
+          profiles.data?.length === 0 ? 'No unconnected profiles' : 'Choose a profile'}</option>
+        {profiles.data?.map(item => <option key={item.profile_id} value={item.profile_id}>
+          {item.display_name}{item.roster_code ? ' · ' + item.roster_code :
+            profiles.data?.some(other => other.profile_id !== item.profile_id && other.display_name === item.display_name)
+              ? ' · ' + item.profile_id.slice(-8) : ''}
+        </option>)}
       </select></label>
-      <label>Profile reference<input name="profile" required minLength={36} maxLength={36} autoComplete="off" /></label>
       {mode === 'teacher' && <label>School email<input name="email" type="email" required maxLength={254} autoComplete="off" /></label>}
     </Form>
     {saved && <p role="status">Account request completed.</p>}

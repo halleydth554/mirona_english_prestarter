@@ -6,7 +6,7 @@ import { GuardianConsent, VideoAdmin, VideoAssignmentEditor, VideoResults } from
 import { useSchoolData } from './workspace-data';
 import type { SchoolWorld, SchoolWorkspaceProps } from './workspace-data';
 
-type StaffClass = { id: string; title: string };
+type StaffClass = { id: string; title: string; public_student_login: boolean };
 type Learner = { id: string; display_name: string; student_code: string | null; status: string; enrollment_id: string; login_name: string | null };
 type Challenge = { exercise: string; count: number };
 type Version = { revision: number; published: boolean; lesson_version_id: string; challenges: Challenge[] };
@@ -20,7 +20,8 @@ export default function TeacherWorkspace({ connection, identity }: SchoolWorkspa
   const [panel, setPanel] = useState('Overview');
   const [classId, setClass] = useState('');
   const [lessonId, setLesson] = useState('');
-  const classes = useSchoolData<StaffClass[]>(org, async () => connection.client.schema('mirona_v2').from('classes').select('id,title').eq('org_id', org).eq('status', 'active').order('title'));
+  const classes = useSchoolData<StaffClass[]>(org, async signal => connection.client.schema('mirona_v2')
+    .from('classes').select('id,title,public_student_login').eq('org_id', org).eq('status', 'active').order('title').abortSignal(signal));
   const actualClass = classes.data?.find(row => row.id === classId) ?? classes.data?.[0];
   const catalog = useSchoolData<SchoolWorld[]>(org, async () => rpc(connection).rpc('beta_worlds', { p_org: org }));
   const actualLesson = catalog.data?.find(row => row.lesson_id === lessonId) ?? catalog.data?.[0];
@@ -31,7 +32,8 @@ export default function TeacherWorkspace({ connection, identity }: SchoolWorkspa
       {['Overview', 'My Class', 'Lessons', ...(identity.role === 'teacher' ? ['Assignments'] : []), 'Student Results', 'Reports', 'Settings'].map(item =>
         <button type="button" key={item} aria-pressed={panel === item} onClick={() => setPanel(item)}>{item}</button>)}
     </nav>
-    <label>Class<select value={actualClass?.id ?? ''} onChange={event => setClass(event.target.value)}>
+    <label>Class<select disabled={!actualClass} value={actualClass?.id ?? ''} onChange={event => setClass(event.target.value)}>
+      {!actualClass && <option value="">No class available</option>}
       {classes.data?.map(row => <option key={row.id} value={row.id}>{row.title}</option>)}</select></label>
     {classes.error && <p role="alert">The class list could not be loaded.</p>}
     {panel === 'Overview' && <p>{actualClass ? 'Open My Class to see the current roster.' : 'No classes are available for this account.'}</p>}
@@ -40,8 +42,8 @@ export default function TeacherWorkspace({ connection, identity }: SchoolWorkspa
       <ul className="beta-reading">{roster.data?.map(row => <LearnerName key={row.id} row={row} org={org} connection={connection} refresh={roster.reload} transfer={identity.role === 'admin' ? { from: actualClass.id, classes: classes.data ?? [] } : undefined} />)}</ul>
       <AddLearner key={actualClass.id} org={org} group={actualClass.id} connection={connection} refresh={roster.reload} />
     </section>}
-    {panel === 'My Class' && identity.role === 'admin' && connection.environment.environment === 'local' &&
-      <LocalClassSettings org={org} connection={connection} group={actualClass?.id} refresh={classes.reload} select={setClass} />}
+    {panel === 'My Class' && identity.role === 'admin' &&
+      <ClassSettings org={org} connection={connection} group={actualClass} refresh={classes.reload} select={setClass} />}
     {panel === 'Lessons' && <ul>{catalog.data?.map(row => <li key={row.lesson_id}>{row.title} · v{row.version}</li>)}</ul>}
     {panel === 'Assignments' && actualClass && <section className="beta-panel"><h2>Assignments</h2>
       <label>Lesson<select value={actualLesson?.lesson_id ?? ''} onChange={event => setLesson(event.target.value)}>
@@ -59,8 +61,8 @@ export default function TeacherWorkspace({ connection, identity }: SchoolWorkspa
   </div>;
 }
 
-function LocalClassSettings({ org, connection, group, refresh, select }: {
-  org: string; connection: Connection; group?: string; refresh: () => void; select: (id: string) => void;
+function ClassSettings({ org, connection, group, refresh, select }: {
+  org: string; connection: Connection; group?: StaffClass; refresh: () => void; select: (id: string) => void;
 }) {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -71,29 +73,58 @@ function LocalClassSettings({ org, connection, group, refresh, select }: {
       .eq('status', 'active').in('id', teachers.data.map(row => row.id)).abortSignal(signal);
     return { error: profiles.error, data: profiles.data?.map(row => ({ id: row.id, name: row.display_name })) };
   });
-  async function save(action: 'local_create_class' | 'assign_teacher', args: object) {
+  async function save(action: 'create_class' | 'assign_teacher' | 'set_class_public_practice', args: object) {
     setBusy(true); setMessage('');
     try {
       const reply = await rpc(connection).rpc(action, { ...args, p_org: org });
-      if (reply.error) throw reply.error;
-      if (action === 'local_create_class') { select(reply.data); refresh(); }
-      setMessage(action === 'local_create_class' ? 'Class created.' : 'Teacher assigned.');
+      if (reply.error) {
+        if (reply.error.code === '23505') {
+          setMessage(action === 'create_class' ? 'That class code is already in use.' : 'This teacher is already assigned.');
+          return;
+        }
+        if (action === 'set_class_public_practice' && reply.error.code === '22023') {
+          setMessage('Confirm the class is active, its roster has active learners, and the school has approved its public catalog.');
+          return;
+        }
+        throw reply.error;
+      }
+      if (action === 'create_class') select(reply.data);
+      if (action !== 'assign_teacher') refresh();
+      setMessage({
+        create_class: 'Class created.',
+        assign_teacher: 'Teacher assigned.',
+        set_class_public_practice: 'Student practice setting saved.',
+      }[action]);
     } catch { setMessage('Could not save the class settings.'); } finally { setBusy(false); }
   }
   return <section className="beta-panel"><h2>Class management</h2>
     <details><summary>Create class</summary><form onSubmit={event => {
       event.preventDefault();
       const values = new FormData(event.currentTarget);
-      void save('local_create_class', { p_title: values.get('title'), p_code: values.get('code') });
+      void save('create_class', { p_title: values.get('title'), p_code: values.get('code') });
     }}><label>Class name<input name="title" required maxLength={80} /></label>
       <label>Class code<input name="code" required maxLength={16} pattern="[A-Za-z0-9\-]+" /></label>
       <button disabled={busy}>Create class</button></form></details>
-    {group && !!staff.data?.length && <details><summary>Assign teacher</summary><form onSubmit={event => {
+    {group && <details><summary>Assign teacher</summary>
+      {staff.error ? <p role="alert">Teachers could not be loaded.</p> :
+        staff.data?.length === 0 ? <p>Create a teacher profile under Connect an account.</p> :
+        !!staff.data?.length && <form onSubmit={event => {
       event.preventDefault();
-      void save('assign_teacher', { p_class: group, p_teacher: new FormData(event.currentTarget).get('teacher') });
+      void save('assign_teacher', { p_class: group.id, p_teacher: new FormData(event.currentTarget).get('teacher') });
     }}><label>Teacher<select name="teacher" required><option value="">Choose a teacher</option>
       {staff.data.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
-      <button disabled={busy}>Assign teacher</button></form></details>}
+      <button disabled={busy}>Assign teacher</button></form>}
+    </details>}
+    {group && <details key={group.id + ':' + group.public_student_login}><summary>Public student practice</summary>
+      <form onSubmit={event => {
+        event.preventDefault();
+        void save('set_class_public_practice', { p_class: group.id, p_enabled: !group.public_student_login });
+      }}>
+        {group.public_student_login ? <p>This class is listed on the student sign-in page.</p> :
+          <label className="beta-remember"><input type="checkbox" required /> I have verified the roster and approve listing this class for Basic Practice.</label>}
+        <button disabled={busy}>{group.public_student_login ? 'Hide class' : 'List class for Basic Practice'}</button>
+      </form>
+    </details>}
     {message && <p role="status">{message}</p>}
   </section>;
 }

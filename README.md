@@ -7,7 +7,7 @@
 ```text
 frontend/                    Vite, entry Student/Staff, nội dung, audio, engine, lab và kiểm thử
 backend/supabase/
-  migrations/                001–011 theo thứ tự timestamp
+  migrations/                001–012 theo thứ tự timestamp
   functions/                 mirona-auth và mirona-video
   local/                     bootstrap, dữ liệu tổng hợp, import review và OAuth Drive
   tests/                     PostgreSQL, Edge, HTTP và trình duyệt
@@ -68,7 +68,7 @@ wsl -d Ubuntu-24.04 --exec $mironaCli --workdir $mironaBackend functions deploy 
 wsl -d Ubuntu-24.04 --exec $mironaCli --workdir $mironaBackend functions deploy mirona-video --project-ref kwhtwflomsrucznsfllg
 ```
 
-5. Tạo tổ chức và tài khoản Admin ban đầu bằng Auth Dashboard và quyền vận hành được cấp. Gắn đúng Auth user UUID vào profile, bật Admin, cấp role và grant theo phạm vi. Sau khi Admin đăng nhập AAL2, dùng `backend/supabase/local/provision-beta-roster.sql` với psql, `-v expected_environment=staging` và `-v beta_org=YOUR_ORG_UUID` để chuẩn bị lớp G1 01 nếu cần. Nối hồ sơ với tài khoản, phân công Teacher và bật lớp công khai sau khi xác minh roster. Seed và nội dung review local dành cho môi trường thử.
+5. Tạo tổ chức và tài khoản Admin ban đầu bằng Auth Dashboard và quyền vận hành được cấp. Gắn đúng Auth user UUID vào profile, bật Admin, cấp role và grant theo phạm vi. Sau khi áp dụng migration 012 và đăng nhập AAL2, Admin có thể tạo lớp và phân công Teacher trong **My Class → Class management** với `roster:write`. Với `accounts:manage`, dùng **Connect an account** để tạo hồ sơ Teacher, gửi lời mời qua domain được duyệt hoặc tạo tài khoản học viên không có email. Xác minh roster trước khi bật **Public student practice** cho lớp có học viên đang ghi danh và tổ chức đã được duyệt catalog công khai. Script `backend/supabase/local/provision-beta-roster.sql` vẫn dùng được để chuẩn bị lớp G1 01 khi cần. Seed và nội dung review local dành cho môi trường thử.
 6. Điền public publishable key của Pre-starter vào `backend/supabase/local/auth-config.example.json` khi tạo bản cấu hình triển khai. Đặt JSON công khai trong GitHub variable `MIRONA_HOSTED_AUTH_CONFIG`. Các khóa service-role, mật khẩu DB, access token và OAuth secrets nằm trong hệ thống quản lý bí mật. Frontend đối chiếu API, origin và marker. Bản dev dùng cấu hình loopback được tạo khi khởi động local.
 
 ## Video và Google Drive
@@ -101,7 +101,7 @@ Pages build có `index.html`, `management.html`, `auth.html`, asset và giấy p
 | Student Portal, Tên + Lớp, Basic Practice | Luồng V2 hiện có. Tên + Lớp mở Explore công khai từ lớp được duyệt. |
 | Trusted Device, Remember Me, 120 ngày, nhiều thiết bị | Backend kiểm tra hạn, thu hồi và ghi danh. Mỗi thiết bị dùng link riêng nhưng cùng UUID học viên. |
 | Ghép thiết bị do phụ huynh tự quản lý | Chưa có màn hình tự cấp link. Phụ huynh có thể mở link do staff cấp. |
-| Teacher, Admin và Student Results | Cổng staff, roster, quyền theo lớp, MFA, báo cáo và các RPC quản trị được giữ. Một số thao tác như tạo lớp qua UI chỉ mở local. |
+| Teacher, Admin và Student Results | Cổng staff, roster, quyền theo lớp, MFA, báo cáo và quản lý lớp theo grant trên local và hosted. |
 | Assignment Builder, Question Bank CMS | Builder lớp có bản nháp và lịch sử. CMS và Assignment Lab có công cụ phát triển/fixture, cùng các RPC nội dung có quyền. Phát hành cloud tiếp tục theo cổng kiểm tra backend hiện có. |
 | Bài 1–5, Mixed Review, tutorial, audio, session và Rewards | Giữ bài, ảnh, engine dùng chung và lab phát triển. Bản review Bài 1–5 và challenge chấm điểm đã được nối trong local. Các nội dung review, fixture và lab ở ngoài bundle công khai. |
 | Assessment | Giữ assessment RPC và kết quả local có server chấm. Official scoring tiếp tục theo cổng nghiệm thu hiện hành. |

@@ -41,6 +41,8 @@ try {
     (Join-Path $mironaRepo 'backend/supabase/migrations/20261204000400_video_assignments.sql'),
     (Join-Path $mironaRepo 'backend/supabase/migrations/20261204000500_video_consent_history.sql'),
     (Join-Path $mironaRepo 'backend/supabase/migrations/20261204000600_trusted_device_only.sql'),
+    (Join-Path $mironaRepo 'backend/supabase/migrations/20261205000100_admin_class_management.sql'),
+    (Join-Path $PSScriptRoot 'admin-class-management.sql'),
     (Join-Path $PSScriptRoot 'student-portal.sql'),
     (Join-Path $PSScriptRoot 'video-policies.sql')
   )
