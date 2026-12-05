@@ -8,6 +8,9 @@
   </head>
   <body>
     <div id="management"></div>
-    <script type="module" src="./features/management/main.tsx"></script>
+    <script type="module">
+      if (import.meta.env.MODE === 'release-preview') location.replace(new URL('./auth.html' + location.hash, location.href));
+      else void import('./features/management/main.tsx');
+    </script>
   </body>
 </html>

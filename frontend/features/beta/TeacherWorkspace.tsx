@@ -6,7 +6,7 @@ import type { Connection } from '../auth/client';
 import { GuardianConsent, VideoAdmin, VideoAssignmentEditor, VideoResults } from '../video/StaffVideo';
 import { useSchoolData } from './workspace-data';
 import type { SchoolWorld, SchoolWorkspaceProps } from './workspace-data';
-import { AdminCatalog, AdminRecords } from './AdminWorkspace';
+import { AdminCatalog, AdminRecords, AssignmentQuestionBank } from './AdminWorkspace';
 import './staff-workspace.css';
 
 type StaffClass = { id: string; title: string; public_student_login: boolean };
@@ -16,13 +16,18 @@ type Version = { revision: number; published: boolean; lesson_version_id: string
 type Teaching = { available: Record<string, number>; can_publish: boolean; versions: Version[] };
 type Result = { session_id: string; display_name: string; lesson: string; started_at: string; completed_at: string | null;
   attempts: number; first_correct: number; assignment_revision?: number; challenge?: number; retries?: number };
-const exerciseName = (value: string) => value.replaceAll('-', ' ').replace(/^./, letter => letter.toUpperCase());
+const exerciseName = (value: string) => value === 'choice' ? 'Multiple choice' : value.replaceAll('-', ' ').replace(/^./, letter => letter.toUpperCase());
 
 const commonPages = [['overview', 'Overview'], ['classes', 'My Class'], ['lessons', 'Lessons'],
   ['assignments', 'Assignments'], ['results', 'Student Results'], ['reports', 'Reports'], ['settings', 'Settings']] as const;
 const adminPages = [['overview', 'Overview'], ['classes', 'Classes'], ['students', 'Students'], ['teachers', 'Teachers'],
   ['curriculum', 'Curriculum'], ['questions', 'Question Bank'], ['media', 'Media Library'], ['results', 'Student Results'],
   ['reports', 'Reports'], ['audit', 'Audit Log'], ['settings', 'Settings']] as const;
+
+const legacyPages: Record<string, string> = {
+  'admin/lessons': 'curriculum', 'admin/bank-editor': 'questions', 'admin/system': 'audit',
+  'teacher/assignment-builder': 'assignments', 'teacher/assignment-results': 'results', 'teacher/account': 'settings',
+};
 
 export default function TeacherWorkspace({ connection, identity, rosterVersion, onLearnerAdded, accounts }: SchoolWorkspaceProps & {
   rosterVersion: number; onLearnerAdded: () => void; accounts?: (mode: 'student' | 'teacher') => ReactNode;
@@ -31,7 +36,8 @@ export default function TeacherWorkspace({ connection, identity, rosterVersion, 
   const admin = identity.role === 'admin';
   const pages = admin ? adminPages : commonPages;
   const [path, setPath] = useState(() => location.hash);
-  const panel = pages.find(([key]) => path === `#${identity.role}/${key}`)?.[0] ?? 'overview';
+  const section = path.replace(/^#\/?/, '').split('/').slice(0, 2).join('/');
+  const panel = pages.find(([key]) => section === `${identity.role}/${key}` || legacyPages[section] === key)?.[0] ?? 'overview';
   const classPage = panel === 'classes' || panel === 'students' || panel === 'assignments' || panel === 'results' || panel === 'reports';
   const [classId, setClass] = useState('');
   const [lessonId, setLesson] = useState('');
@@ -93,7 +99,8 @@ export default function TeacherWorkspace({ connection, identity, rosterVersion, 
       <ClassSettings org={org} connection={connection} group={actualClass} refresh={classes.reload} select={setClass} />}
     {panel === 'teachers' && <><AdminRecords org={org} connection={connection} view="teachers" revision={rosterVersion} />{accounts?.('teacher')}</>}
     {panel === 'curriculum' && <AdminCatalog org={org} connection={connection} />}
-    {(panel === 'questions' || panel === 'media' || panel === 'audit') && <AdminRecords key={panel} org={org} connection={connection} view={panel} />}
+    {panel === 'questions' && <AssignmentQuestionBank org={org} connection={connection} />}
+    {(panel === 'media' || panel === 'audit') && <AdminRecords key={panel} org={org} connection={connection} view={panel} />}
     {(panel === 'lessons' || panel === 'assignments') && (catalog.error ? <p role="alert">The lesson catalog could not be loaded. <button type="button" onClick={catalog.reload}>Try again</button></p> :
       !catalog.data ? <p role="status">Loading lessons…</p> : catalog.data.length === 0 && <p>No reviewed lesson is available for this school.</p>)}
     {panel === 'lessons' && <ul className="beta-reading">{catalog.data?.map(row => <li key={row.lesson_id}>
@@ -464,8 +471,8 @@ function AssignmentForm({ data, connection, org, group, world, reload }: {
       <button type="button" disabled={!valid} onClick={() => void save(false)}>Save Draft</button>
       <button type="button" disabled={!valid || !data.can_publish} onClick={() => void save(true)}>Publish Changes</button>
     </div>
-  </fieldset>{!types.length && <p>This published lesson has no eligible questions for scored assignments.</p>}
-    {!data.can_publish && <p>Scored assignments are awaiting school release. Available drafts can be saved here.</p>}{message && <p role="alert">{message}</p>}
+  </fieldset>{!types.length && <p>Ask an administrator to approve a question for this lesson in Question Bank. Then reopen this assignment to build a draft.</p>}
+    {!data.can_publish && <p>Scored assignments are awaiting school release.</p>}{message && <p role="alert">{message}</p>}
     {preview && <ol>{rows.map((row, i) => <li key={i}>{exerciseName(row.exercise)} · {row.count} questions</li>)}</ol>}
     <details><summary>Assignment history</summary><ul>{data.versions.map(row => <li key={row.revision}>
       Version {row.revision} · {row.published ? 'Published' : 'Draft'}

@@ -7,7 +7,7 @@
 ```text
 frontend/                    Vite, entry Student/Staff, nội dung, audio, engine, lab và kiểm thử
 backend/supabase/
-  migrations/                001–014 theo thứ tự timestamp
+  migrations/                001–015 theo thứ tự timestamp
   functions/                 mirona-auth và mirona-video
   local/                     bootstrap, dữ liệu tổng hợp, import review và OAuth Drive
   tests/                     PostgreSQL, Edge, HTTP và trình duyệt
@@ -29,9 +29,9 @@ npm run backend:review
 npm run dev
 ```
 
-Student dùng `http://127.0.0.1:4282/`, Teacher dùng `/management.html#teacher`, Admin dùng `/management.html#admin`. API, PostgreSQL, Studio và Mailpit lần lượt dùng cổng 45431, 45432, 45433 và 45434. `npm run backend:status` xem trạng thái. `npm run backend:stop` dừng riêng backend và giữ dữ liệu. `npm run dev:frontend` chỉ khởi động Vite, `npm run dev:backend` chỉ khởi động backend và áp dụng migration còn thiếu. `backend:seed` và `backend:review` phục vụ trường tổng hợp. Thông tin đăng nhập tổng hợp được tạo mới trong `.local/local-fixture.json`. Frontend chỉ đọc public config do script tạo tại `frontend/auth-config.json`.
+Student dùng `http://127.0.0.1:4282/`, Teacher dùng `/auth.html#teacher`, Admin dùng `/auth.html#admin`. API, PostgreSQL, Studio và Mailpit lần lượt dùng cổng 45431, 45432, 45433 và 45434. `npm run backend:status` xem trạng thái. `npm run backend:stop` dừng riêng backend và giữ dữ liệu. `npm run dev:frontend` chỉ khởi động Vite, `npm run dev:backend` chỉ khởi động backend và áp dụng migration còn thiếu. `backend:seed` và `backend:review` phục vụ trường tổng hợp. Thông tin đăng nhập tổng hợp được tạo mới trong `.local/local-fixture.json`. Frontend chỉ đọc public config do script tạo tại `frontend/auth-config.json`.
 
-Để xem giao diện Student dùng trên Pages với dữ liệu kiểm thử local, dừng Vite đang chạy rồi dùng `npm run dev:release-preview` trên cùng cổng. Chế độ này hiển thị Explore từ catalog và ảnh bìa đã duyệt liên kết với phiên bản bài trong Storage. Dùng `npm run dev:frontend` để mở lại giao diện review nội bộ.
+Để xem giao diện Student và staff dùng trên Pages với dữ liệu kiểm thử local, dừng Vite đang chạy rồi dùng `npm run dev:release-preview` trên cùng cổng. Mở `auth.html#admin` hoặc `auth.html#teacher` để vào cổng staff. Explore lấy catalog và ảnh đã duyệt theo phiên bản trong Storage. Dùng `npm run dev:frontend` và mở `management-lab.html` nếu cần kiểm tra giao diện quản trị mô phỏng.
 
 ## Cơ sở dữ liệu và môi trường
 
@@ -105,7 +105,7 @@ Pages build có `index.html`, `management.html`, `auth.html`, asset và giấy p
 | Trusted Device, Remember Me, 120 ngày, nhiều thiết bị | Backend kiểm tra hạn, thu hồi và ghi danh. Mỗi thiết bị dùng link riêng nhưng cùng UUID học viên. |
 | Ghép thiết bị do phụ huynh tự quản lý | Chưa có màn hình tự cấp link. Phụ huynh có thể mở link do staff cấp. |
 | Teacher, Admin và Student Results | Dùng `auth.html#teacher` hoặc `auth.html#admin` để kiểm tra cùng cổng staff trên local và Pages. Admin có lớp, học viên, giáo viên, giáo trình, danh mục câu hỏi và media, cùng nhật ký theo quyền. Teacher xem lớp được phân công, soạn bài và xuất báo cáo. Các màn quản trị mô phỏng vẫn mở từ `management.html` trong chế độ dev. |
-| Assignment Builder, Question Bank CMS | Builder lớp có bản nháp và lịch sử. CMS và Assignment Lab có công cụ phát triển/fixture, cùng các RPC nội dung có quyền. Phát hành cloud tiếp tục theo cổng kiểm tra backend hiện có. |
+| Assignment Builder, Question Bank CMS | Admin dùng Question Bank để gửi duyệt và phê duyệt câu trắc nghiệm cho phiên bản bài đã phát hành. Teacher chọn Multiple choice trong Assignment Builder và lưu bản nháp. Phát hành bài chấm điểm tiếp tục theo cổng nghiệm thu backend hiện có. |
 | Bài 1–5, Mixed Review, tutorial, audio, session và Rewards | Explore tương tác lấy nội dung và ảnh đã duyệt theo phiên bản từ Supabase. Bản review và challenge chấm điểm chạy trong local. Các nội dung review, fixture và lab ở ngoài bundle công khai. |
 | Assessment | Giữ assessment RPC và kết quả local có server chấm. Official scoring tiếp tục theo cổng nghiệm thu hiện hành. |
 | Video và Google Drive | Giữ recording, resumable upload, consent, review và xóa. Backend đã kiểm tra mốc trước OAuth. Nghiệm thu Drive cần kết nối tài khoản được cấp quyền. |

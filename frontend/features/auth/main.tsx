@@ -14,7 +14,7 @@ const roles = ['teacher', 'admin'] as const;
 type StaffRole = typeof roles[number];
 const title = { teacher: 'Teacher', admin: 'Administrator' };
 function entryRole(): StaffRole {
-  return location.hash.split('/')[0] === '#admin' ? 'admin' : 'teacher';
+  return /^#\/?admin(?:\/|$)/.test(location.hash) ? 'admin' : 'teacher';
 }
 const callbackType = new URLSearchParams(location.hash.slice(1)).get('type');
 const recoveryLink = callbackType === 'recovery' || callbackType === 'invite';

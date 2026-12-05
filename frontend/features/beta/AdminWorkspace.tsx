@@ -3,11 +3,80 @@ import type { FormEvent } from 'react';
 import { rpc } from '../auth/client';
 import type { Connection } from '../auth/client';
 import { useSchoolData } from './workspace-data';
+import type { SchoolWorld } from './workspace-data';
 
 type School = { connection: Connection; org: string };
 type LessonVersion = { id: string; title: string; summary: string; version: number; status: string };
 const pageSize = 40;
 const labels = (value: string) => value.replaceAll('_', ' ').replaceAll('-', ' ');
+
+type ReviewQuestion = { id: string; payload: { prompt: string; correctOption: string; options: { id: string; label: string }[] } };
+
+export function AssignmentQuestionBank({ connection, org }: School) {
+  const [version, setVersion] = useState('');
+  const [pending, setPending] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [message, setMessage] = useState('');
+  const lessons = useSchoolData<SchoolWorld[]>(org, async signal => rpc(connection).rpc('beta_worlds', { p_org: org }).abortSignal(signal));
+  const review = useSchoolData<ReviewQuestion[]>(version ? `${org}:${version}:${revision}` : '', async signal => connection.client.schema('mirona_v2')
+    .from('question_versions').select('id,payload').eq('org_id', org).eq('status', 'in_review').eq('registry_key', 'choice')
+    .eq('payload->>targetVersion', version).order('id').limit(pageSize).abortSignal(signal));
+
+  async function save(event: FormEvent<HTMLFormElement> | undefined, id?: string) {
+    event?.preventDefault();
+    if (pending) return;
+    const form = event?.currentTarget;
+    const input = form && new FormData(form);
+    if (id && !window.confirm('Approve this question for class assignment drafts?')) return;
+    setPending(true); setMessage('');
+    try {
+      const result = id ? await rpc(connection).rpc('publish_assignment_question', { p_org: org, p_question: id }) :
+        await rpc(connection).rpc('submit_assignment_question', { p_org: org, p_version: version, p_prompt: input?.get('prompt'),
+          p_options: input?.getAll('option'), p_correct: Number(input?.get('correct')) });
+      if (result.error) {
+        setMessage(result.error.code === '42501' ? 'Your account needs the required curriculum permissions.' :
+          result.error.code === '22023' ? (id ? 'The question or its lesson version is no longer available.' :
+            'Check the published lesson, prompt and four distinct answer choices.') : 'Could not save the question. Try again.');
+        return;
+      }
+      form?.reset();
+      setMessage(id ? 'Question approved. Teachers can now use it in assignment drafts.' : 'Question submitted for review.');
+      setRevision(value => value + 1);
+    } catch { setMessage('Could not save the question. Try again.'); }
+    finally { setPending(false); }
+  }
+
+  return <>
+    <section className="beta-panel"><h3>Assignment questions</h3>
+      <label>Published lesson<select value={version} onChange={event => { setVersion(event.target.value); setMessage(''); }} disabled={pending || !lessons.data?.length}>
+        <option value="">{lessons.data?.length === 0 ? 'No reviewed lessons' : 'Choose a lesson'}</option>
+        {lessons.data?.map(lesson => <option key={lesson.version_id} value={lesson.version_id}>{lesson.title} · v{lesson.version}</option>)}
+      </select></label>
+      {lessons.error && <p role="alert">Could not load lessons. <button type="button" onClick={lessons.reload}>Try again</button></p>}
+      {version && <><form key={version} onSubmit={event => void save(event)}>
+        <fieldset disabled={pending}>
+          <label>Question prompt<textarea name="prompt" required maxLength={480} /></label>
+          {[1, 2, 3, 4].map(number => <label key={number}>Option {number}<input name="option" required maxLength={160} /></label>)}
+          <label>Correct option<select name="correct" required defaultValue=""><option value="">Choose an option</option>
+            {[1, 2, 3, 4].map(number => <option key={number} value={number}>Option {number}</option>)}
+          </select></label>
+          <button type="submit">Submit question for review</button>
+        </fieldset>
+      </form>
+      <h3>Questions awaiting review</h3>
+      {review.error ? <p role="alert">Could not load the review queue. <button onClick={review.reload}>Try again</button></p> :
+        !review.data ? <p role="status">Loading questions…</p> : review.data.length ? <ul className="beta-reading">
+          {review.data.map(question => <li key={question.id}><strong>{question.payload.prompt}</strong>
+            <ol>{question.payload.options.map(option => <li key={option.id}>{option.label}{option.id === question.payload.correctOption && ' (correct)'}</li>)}</ol>
+            <button type="button" disabled={pending} onClick={() => void save(undefined, question.id)}>Approve question</button>
+          </li>)}
+        </ul> : <p>No questions awaiting review for this lesson.</p>}
+      </>}
+      {message && <p role="status">{message}</p>}
+    </section>
+    <AdminRecords connection={connection} org={org} view="questions" revision={revision} />
+  </>;
+}
 
 function PageControls({ page, count, onPage }: { page: number; count?: number; onPage: (page: number) => void }) {
   return <div className="beta-tools">

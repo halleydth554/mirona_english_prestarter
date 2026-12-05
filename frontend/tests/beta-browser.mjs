@@ -20,13 +20,13 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
   const { identifier } = await rpc('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
     if (!location.pathname.startsWith('/mirona_english_prestarter/') || !location.search.includes('ui-fixture')) return;
     const host='http://127.0.0.1:45431';
-    const teacher=location.pathname.endsWith('/auth.html');
+    const staff=['/auth.html','/management.html'].some(page=>location.pathname.endsWith(page));
     const staffRole=location.search.includes('admin-fixture') ? 'admin' : 'teacher';
     const id='00000000-0000-4000-8000-000000000001', org='00000000-0000-4000-8000-000000000002';
     const user={id, aud:'authenticated', role:'authenticated', email:'ui@example.test', app_metadata:{}, user_metadata:{}};
     const payload=btoa(JSON.stringify({sub:id,exp: Math.floor(Date.now()/1000)+3600})).replace(/=+$/,'');
     const key='mirona-v2:auth:local:'+new URL(host).host;
-    if(teacher) sessionStorage.setItem(key,JSON.stringify({access_token:'e30.'+payload+'.fixture',refresh_token:'browser-fixture',expires_at:Math.floor(Date.now()/1000)+3600,user}));
+    if(staff) sessionStorage.setItem(key,JSON.stringify({access_token:'e30.'+payload+'.fixture',refresh_token:'browser-fixture',expires_at:Math.floor(Date.now()/1000)+3600,user}));
     const worlds=['Alphabet Island','Number Express','Little Artist Studio'].map((title,i)=>({lesson_id:'lesson-'+i,
       version_id:'version-'+i, version:1, lesson_slug:title.toLowerCase().replaceAll(' ','-'),title,summary:['Letters A–Z','Count and order','Explore five colors'][i],lesson_number:i+1}));
     const spoken=(text)=>({id:text,text,locale:'en-US',kind:'word',contentVersion:1});
@@ -37,6 +37,7 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     worlds[0].cover_bucket='mirona-approved-v2';
     worlds[0].cover_key='covers/fixture.png';
     let drafts={};
+    let pendingQuestion;
     let classRequests=0;
     const recoverEmptyClassList=location.search.includes('verify-empty-classes');
     let names=Array.from({length:7},(_,i)=>({id:'learner-'+i,display_name:'Fixture learner '+(i+1),student_code:'UI-0'+(i+1),status:'active'}));
@@ -64,7 +65,13 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
         case 'teachers':return json([{id,profiles:{display_name:'Fixture teacher',status:'active'}}]);
         case 'account_connection_profiles':return json([{profile_id:id,display_name:'Unconnected fixture profile',roster_code:null}]);
         case 'lesson_versions':return json([{id,version:1,title:'Fixture curriculum entry',summary:'A reviewed lesson',status:'published'}]);
-        case 'question_versions':return json([{id,registry_key:'matching-pairs',skill_key:'letters',difficulty:'starter',version:1,status:'draft'}]);
+        case 'question_versions':return json(url.searchParams.has('payload->>targetVersion') ? (pendingQuestion ? [pendingQuestion] : []) :
+          [{id,registry_key:'matching-pairs',skill_key:'letters',difficulty:'starter',version:1,status:'draft'}]);
+        case 'submit_assignment_question':
+          pendingQuestion={id,payload:{prompt:args.p_prompt,correctOption:String(args.p_correct),
+            options:args.p_options.map((label,i)=>({id:String(i+1),label}))}};
+          return json(id);
+        case 'publish_assignment_question':pendingQuestion=undefined;return json(null);
         case 'beta_worlds':return json(worlds);
         case 'beta_roster':return json(names);
         case 'beta_rename_student':names=names.map(n=>n.id===args.p_student?{...n,display_name:args.p_name}:n);return json(null);
@@ -178,6 +185,18 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     await see('Fixture curriculum entry');
     await click('Question Bank');
     await see('matching pairs');
+    await choose('.live-staff-content select', 'version-0');
+    await fill('textarea[name=prompt]', 'Choose a word');
+    for (const [index, option] of ['Tree', 'Book', 'Turtle', 'Rain'].entries()) {
+      await fill('fieldset > label:nth-of-type(' + (index + 2) + ') input[name=option]', option);
+    }
+    await choose('select[name=correct]', '2');
+    await click('Submit question for review');
+    await see('Book (correct)');
+    await value('window.confirm = () => true');
+    await click('Approve question');
+    await see('Teachers can now use it in assignment drafts.');
+    await go(beta + 'management.html?ui-fixture=1&admin-fixture=1#/admin/bank-editor', 'Assignment questions');
     await viewport(390, 920, true);
     await bounds(390);
   } finally {
