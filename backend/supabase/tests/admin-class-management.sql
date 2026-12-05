@@ -29,7 +29,7 @@ insert into enrollments(org_id, student_id, class_id, started_at) values (id(1),
 
 set local role authenticated;
 do $$
-declare new_class uuid; new_teacher uuid;
+declare new_class uuid; new_teacher uuid; replacement uuid; assignment uuid;
 begin
   perform set_config('request.jwt.claims', jsonb_build_object(
     'sub', id(10), 'session_id', id(11), 'aal', 'aal1', 'exp', extract(epoch from now()) + 900
@@ -42,6 +42,16 @@ begin
   begin
     perform mirona_api.create_teacher_profile(id(1), 'Synthetic teacher');
     raise exception 'AAL1 may create a teacher';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform mirona_api.class_teacher_assignments(id(1), id(30));
+    raise exception 'AAL1 may read teacher assignments';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform mirona_api.change_teacher_assignment(id(1), id(30), id(99));
+    raise exception 'AAL1 may change teacher assignments';
   exception when insufficient_privilege then null;
   end;
   perform set_config('request.jwt.claims', jsonb_build_object(
@@ -70,6 +80,32 @@ begin
     raise exception 'Reconnected learner is still offered for provisioning';
   end if;
   perform mirona_api.assign_teacher(id(1), new_teacher, new_class);
+  select assignment_id into strict assignment
+  from mirona_api.class_teacher_assignments(id(1), new_class) where teacher_id = new_teacher;
+  begin
+    perform mirona_api.change_teacher_assignment(id(1), id(30), assignment);
+    raise exception 'Assignment from a different class was modified';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform mirona_api.change_teacher_assignment(id(1), new_class, assignment, id(22));
+    raise exception 'Teacher from a different organization was assigned';
+  exception when invalid_parameter_value then null;
+  end;
+  if not exists (select 1 from mirona_api.class_teacher_assignments(id(1), new_class) where assignment_id = assignment) then
+    raise exception 'Failed replacement removed the original teacher';
+  end if;
+  replacement := mirona_api.create_teacher_profile(id(1), 'Synthetic replacement');
+  perform mirona_api.change_teacher_assignment(id(1), new_class, assignment, replacement);
+  if not exists (select 1 from teacher_class_assignments where id = assignment and ended_at is not null) then
+    raise exception 'Replacement did not retain the prior assignment';
+  end if;
+  select assignment_id into strict assignment
+  from mirona_api.class_teacher_assignments(id(1), new_class) where teacher_id = replacement;
+  perform mirona_api.change_teacher_assignment(id(1), new_class, assignment);
+  if exists (select 1 from mirona_api.class_teacher_assignments(id(1), new_class)) then
+    raise exception 'Removed teacher assignment is still active';
+  end if;
   perform mirona_api.set_class_public_practice(id(1), id(30), true);
   if jsonb_array_length(mirona_api.student_login_classes()) <> 1 then raise exception 'Class was not listed'; end if;
   perform mirona_api.set_class_public_practice(id(1), id(30), false);

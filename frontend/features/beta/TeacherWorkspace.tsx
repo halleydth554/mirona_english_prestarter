@@ -15,7 +15,9 @@ type Result = { session_id: string; display_name: string; lesson: string; starte
   attempts: number; first_correct: number; assignment_revision?: number; challenge?: number; retries?: number };
 const exerciseName = (value: string) => value.replaceAll('-', ' ').replace(/^./, letter => letter.toUpperCase());
 
-export default function TeacherWorkspace({ connection, identity }: SchoolWorkspaceProps) {
+export default function TeacherWorkspace({ connection, identity, rosterVersion, onLearnerAdded }: SchoolWorkspaceProps & {
+  rosterVersion: number; onLearnerAdded: () => void;
+}) {
   const org = identity.org_id;
   const [panel, setPanel] = useState('Overview');
   const [classId, setClass] = useState('');
@@ -25,7 +27,8 @@ export default function TeacherWorkspace({ connection, identity }: SchoolWorkspa
   const actualClass = classes.data?.find(row => row.id === classId) ?? classes.data?.[0];
   const catalog = useSchoolData<SchoolWorld[]>(org, async () => rpc(connection).rpc('beta_worlds', { p_org: org }));
   const actualLesson = catalog.data?.find(row => row.lesson_id === lessonId) ?? catalog.data?.[0];
-  const roster = useSchoolData<Learner[]>(actualClass?.id ?? '', async signal => rpc(connection).rpc('beta_roster', { p_org: org, p_class: actualClass?.id }).abortSignal(signal));
+  const roster = useSchoolData<Learner[]>(actualClass ? actualClass.id + ':' + rosterVersion : '',
+    async signal => rpc(connection).rpc('beta_roster', { p_org: org, p_class: actualClass?.id }).abortSignal(signal));
   return <div className="beta-workspace">
     <h1>{identity.role === 'admin' ? 'Administrator workspace' : 'Teacher workspace'}</h1>
     <nav className="beta-tools" aria-label="Teacher workspace">
@@ -40,7 +43,8 @@ export default function TeacherWorkspace({ connection, identity }: SchoolWorkspa
     {panel === 'My Class' && actualClass && <section className="beta-panel"><h2>{actualClass.title}</h2>
       {roster.error && <p role="alert">Could not load this roster.</p>}
       <ul className="beta-reading">{roster.data?.map(row => <LearnerName key={row.id} row={row} org={org} connection={connection} refresh={roster.reload} transfer={identity.role === 'admin' ? { from: actualClass.id, classes: classes.data ?? [] } : undefined} />)}</ul>
-      <AddLearner key={actualClass.id} org={org} group={actualClass.id} connection={connection} refresh={roster.reload} />
+      <AddLearner key={actualClass.id} org={org} group={actualClass.id} connection={connection}
+        refresh={onLearnerAdded} admin={identity.role === 'admin'} />
     </section>}
     {panel === 'My Class' && identity.role === 'admin' &&
       <ClassSettings org={org} connection={connection} group={actualClass} refresh={classes.reload} select={setClass} />}
@@ -66,20 +70,13 @@ function ClassSettings({ org, connection, group, refresh, select }: {
 }) {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const staff = useSchoolData<{ id: string; name: string }[]>(org, async signal => {
-    const teachers = await connection.client.schema('mirona_v2').from('teachers').select('id').eq('org_id', org).abortSignal(signal);
-    if (teachers.error || !teachers.data?.length) return { error: teachers.error, data: [] };
-    const profiles = await connection.client.schema('mirona_v2').from('profiles').select('id,display_name').eq('org_id', org)
-      .eq('status', 'active').in('id', teachers.data.map(row => row.id)).abortSignal(signal);
-    return { error: profiles.error, data: profiles.data?.map(row => ({ id: row.id, name: row.display_name })) };
-  });
-  async function save(action: 'create_class' | 'assign_teacher' | 'set_class_public_practice', args: object) {
+  async function save(action: 'create_class' | 'set_class_public_practice', args: object) {
     setBusy(true); setMessage('');
     try {
       const reply = await rpc(connection).rpc(action, { ...args, p_org: org });
       if (reply.error) {
         if (reply.error.code === '23505') {
-          setMessage(action === 'create_class' ? 'That class code is already in use.' : 'This teacher is already assigned.');
+          setMessage('That class code is already in use.');
           return;
         }
         if (action === 'set_class_public_practice' && reply.error.code === '22023') {
@@ -89,15 +86,12 @@ function ClassSettings({ org, connection, group, refresh, select }: {
         throw reply.error;
       }
       if (action === 'create_class') select(reply.data);
-      if (action !== 'assign_teacher') refresh();
-      setMessage({
-        create_class: 'Class created.',
-        assign_teacher: 'Teacher assigned.',
-        set_class_public_practice: 'Student practice setting saved.',
-      }[action]);
+      refresh();
+      setMessage(action === 'create_class' ? 'Class created.' : 'Student practice setting saved.');
     } catch { setMessage('Could not save the class settings.'); } finally { setBusy(false); }
   }
   return <section className="beta-panel"><h2>Class management</h2>
+    {group && <ClassTeachers key={group.id} org={org} connection={connection} group={group} />}
     <details><summary>Create class</summary><form onSubmit={event => {
       event.preventDefault();
       const values = new FormData(event.currentTarget);
@@ -105,17 +99,8 @@ function ClassSettings({ org, connection, group, refresh, select }: {
     }}><label>Class name<input name="title" required maxLength={80} /></label>
       <label>Class code<input name="code" required maxLength={16} pattern="[A-Za-z0-9\-]+" /></label>
       <button disabled={busy}>Create class</button></form></details>
-    {group && <details><summary>Assign teacher</summary>
-      {staff.error ? <p role="alert">Teachers could not be loaded.</p> :
-        staff.data?.length === 0 ? <p>Create a teacher profile under Connect an account.</p> :
-        !!staff.data?.length && <form onSubmit={event => {
-      event.preventDefault();
-      void save('assign_teacher', { p_class: group.id, p_teacher: new FormData(event.currentTarget).get('teacher') });
-    }}><label>Teacher<select name="teacher" required><option value="">Choose a teacher</option>
-      {staff.data.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
-      <button disabled={busy}>Assign teacher</button></form>}
-    </details>}
     {group && <details key={group.id + ':' + group.public_student_login}><summary>Public student practice</summary>
+      <p>List the class on the student sign-in page after the school approves its public catalog and an active learner is enrolled.</p>
       <form onSubmit={event => {
         event.preventDefault();
         void save('set_class_public_practice', { p_class: group.id, p_enabled: !group.public_student_login });
@@ -129,7 +114,84 @@ function ClassSettings({ org, connection, group, refresh, select }: {
   </section>;
 }
 
-function AddLearner({ org, group, connection, refresh }: { org: string; group: string; connection: Connection; refresh: () => void }) {
+function ClassTeachers({ org, connection, group }: { org: string; connection: Connection; group: StaffClass }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const scope = { p_org: org, p_class: group.id };
+  const assignments = useSchoolData<{ assignment_id: string; teacher_id: string; display_name: string }[]>(
+    group.id, async signal => rpc(connection).rpc('class_teacher_assignments', scope).abortSignal(signal),
+  );
+  const staff = useSchoolData<{ id: string; display_name: string }[]>(org, async signal => {
+    const school = connection.client.schema('mirona_v2');
+    const teachers = await school.from('teachers').select('id').eq('org_id', org).abortSignal(signal);
+    if (teachers.error || !teachers.data?.length) return { error: teachers.error, data: [] };
+    return school.from('profiles').select('id,display_name').eq('org_id', org).eq('status', 'active')
+      .in('id', teachers.data.map(row => row.id)).order('display_name').abortSignal(signal);
+  });
+  const assigned = new Set(assignments.data?.map(row => row.teacher_id));
+  const available = staff.data?.filter(person => !assigned.has(person.id)) ?? [];
+
+  async function save(teacher: FormDataEntryValue | null, assignment?: string) {
+    setBusy(true); setMessage('');
+    try {
+      const api = rpc(connection);
+      const reply = assignment
+        ? await api.rpc('change_teacher_assignment', { ...scope, p_assignment: assignment, p_replacement: teacher })
+        : await api.rpc('assign_teacher', { ...scope, p_teacher: teacher });
+      if (reply.error) {
+        if (reply.error.code === '23505' || reply.error.code === '22023') {
+          setMessage('The teacher or assignment has changed. Check the refreshed list and try again.');
+          return;
+        }
+        throw reply.error;
+      }
+      setMessage(assignment ? (teacher ? 'Teacher replaced.' : 'Teacher removed from this class.') : 'Teacher assigned.');
+    } catch { setMessage('Could not update teachers for this class.'); }
+    finally { assignments.reload(); staff.reload(); setBusy(false); }
+  }
+
+  const teacherOptions = available.map(person => <option key={person.id} value={person.id}>
+    {person.display_name}{staff.data?.some(other => other.id !== person.id && other.display_name === person.display_name)
+      ? ' · ' + person.id.slice(-8) : ''}
+  </option>);
+  return <details open>
+    <summary>Teachers assigned to {group.title}</summary>
+    {assignments.error ? <p role="alert">Teacher assignments could not be loaded.</p> :
+      !assignments.data ? <p role="status">Loading teacher assignments…</p> :
+      assignments.data.length === 0 ? <p>No teachers assigned.</p> :
+      <ul className="beta-reading">{assignments.data.map(row => <li key={row.assignment_id}>
+        <strong>{row.display_name}</strong>
+        {available.length > 0 && <form onSubmit={event => {
+          event.preventDefault();
+          void save(new FormData(event.currentTarget).get('teacher'), row.assignment_id);
+        }}>
+          <label>Replacement for {row.display_name}<select name="teacher" required defaultValue="">
+            <option value="">Choose a teacher</option>{teacherOptions}
+          </select></label>
+          <button disabled={busy}>Replace teacher</button>
+        </form>}
+        <button type="button" disabled={busy} onClick={() => {
+          if (window.confirm('Remove this teacher from the selected class?')) void save(null, row.assignment_id);
+        }}>Remove teacher</button>
+      </li>)}</ul>}
+    {staff.error ? <p role="alert">Available teachers could not be loaded.</p> :
+      assignments.data && staff.data && (available.length ? <form onSubmit={event => {
+        event.preventDefault();
+        void save(new FormData(event.currentTarget).get('teacher'));
+      }}>
+        <label>Add teacher<select name="teacher" required defaultValue="">
+          <option value="">Choose a teacher</option>{teacherOptions}
+        </select></label>
+        <button disabled={busy}>Assign teacher</button>
+      </form> : <p>{staff.data.length ? 'All available teachers are assigned.' :
+        'Create a teacher profile under Connect an account. If invited, the teacher must accept before being assigned.'}</p>)}
+    {message && <p role="status">{message}</p>}
+  </details>;
+}
+
+function AddLearner({ org, group, connection, refresh, admin }: {
+  org: string; group: string; connection: Connection; refresh: () => void; admin: boolean;
+}) {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   return <details><summary>Add learner</summary><form onSubmit={event => {
@@ -140,7 +202,12 @@ function AddLearner({ org, group, connection, refresh }: { org: string; group: s
     void rpc(connection).rpc('beta_add_student', { p_org: org, p_class: group, p_name: values.get('name'), p_code: values.get('code') })
       .then(reply => {
         if (reply.error) setNotice(reply.error.code === '23505' ? 'This student code is already in use.' : 'Could not add this learner.');
-        else { form.reset(); refresh(); setNotice('Learner added. Ask your administrator to connect a sign-in account.'); }
+        else {
+          form.reset();
+          refresh();
+          setNotice(admin ? 'Learner added. Use Connect an account → Learner without email to activate their account.' :
+            'Learner added. Ask your administrator to connect a sign-in account.');
+        }
         setBusy(false);
       }, () => { setNotice('Could not add this learner.'); setBusy(false); });
   }}><fieldset disabled={busy}>
@@ -185,8 +252,13 @@ function LearnerName({ row, org, connection, refresh, transfer }: {
     setBusy(true); setMessage('');
     try {
       const reply = await rpc(connection).rpc(action, { p_org: org, ...args });
-      if (reply.error) setMessage(reply.error.code === '23505' ? 'Choose a unique login name for this class.' : 'Could not update this learner.');
-      else refresh();
+      if (!reply.error) refresh();
+      else if (reply.error.code === '23505') setMessage('Choose a unique login name for this class.');
+      else if (action === 'student_account_settings' && reply.error.message === 'Learner settings unavailable') {
+        setMessage(transfer ? 'Check the login name. For a new learner, first use Connect an account → Learner without email.' :
+          'Check the login name. For a new learner, ask your administrator to connect a sign-in account first.');
+      } else if (reply.error.code === '42501') setMessage('Check that you have permission and the learner is still enrolled in this class.');
+      else setMessage('Could not update this learner.');
     } catch { setMessage('Could not update this learner.'); } finally { setBusy(false); }
   }
   return <li><strong>{row.display_name}</strong> <small>{row.student_code} ? {row.status}</small>
@@ -196,7 +268,9 @@ function LearnerName({ row, org, connection, refresh, transfer }: {
     }}><label>Display name<input name="name" required maxLength={80} defaultValue={row.display_name} /></label>
       <button disabled={busy}>Save name</button></form></details>
     <details><summary>Login name and account</summary>
-      {transfer && <p>Profile reference <code className="auth-code">{row.id}</code></p>}
+      {row.status === 'inactive' && <p>{transfer ?
+        'If this learner is new, create their sign-in account under Connect an account → Learner without email.' :
+        'If this learner is new, ask your administrator to connect a sign-in account.'}</p>}
       <form onSubmit={event => {
       event.preventDefault();
       const data = new FormData(event.currentTarget);

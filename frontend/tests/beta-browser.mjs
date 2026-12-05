@@ -29,6 +29,8 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     const worlds=['Alphabet Island','Number Express','Little Artist Studio'].map((title,i)=>({lesson_id:'lesson-'+i,
       version_id:'version-'+i, version:1, lesson_slug:title.toLowerCase().replaceAll(' ','-'),title,summary:['Letters A–Z','Count and order','Explore five colors'][i],lesson_number:i+1}));
     let drafts={};
+    let classRequests=0;
+    const recoverEmptyClassList=location.search.includes('verify-empty-classes');
     let names=Array.from({length:7},(_,i)=>({id:'learner-'+i,display_name:'Fixture learner '+(i+1),student_code:'UI-0'+(i+1),status:'active'}));
     const actualFetch=window.fetch.bind(window);
     const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
@@ -41,7 +43,10 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
         case 'environment':return json('local');
         case 'user':return json(user);
         case 'me':return json([{org_id:org,profile_id:id,display_name:'Fixture learner',role:'teacher',status:'active'}]);
-        case 'student_login_classes':return json([{id,title:'Fixture class'}]);
+        case 'student_login_classes':
+          if(recoverEmptyClassList && ++classRequests===1)return json({},503);
+          if(recoverEmptyClassList && classRequests===2)return json([]);
+          return json([{id,title:'Fixture class'}]);
         case 'mirona-auth':return json({ok:true});
         case 'public_student_worlds':return json(worlds);
         case 'public_student_explore':return json([{id:'item-1',text:'Reviewed text'}]);
@@ -61,6 +66,12 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     };
   })()` });
   try {
+    await go(beta + '?ui-fixture=1&verify-empty-classes=1', 'The class list could not be loaded.');
+    await click('Try again');
+    await see('No classes are open for Basic Practice yet.');
+    assert.ok(await value('document.querySelector("fieldset").disabled'));
+    await click('Check again');
+    await waitFor('!document.querySelector("fieldset").disabled', 'student sign-in recovers when a class opens');
     const fixture = beta + '?ui-fixture=1';
     await go(fixture, 'Your name');
     await waitFor('!document.querySelector("fieldset").disabled', 'school connection');

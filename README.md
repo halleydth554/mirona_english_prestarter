@@ -7,7 +7,7 @@
 ```text
 frontend/                    Vite, entry Student/Staff, nội dung, audio, engine, lab và kiểm thử
 backend/supabase/
-  migrations/                001–012 theo thứ tự timestamp
+  migrations/                001–013 theo thứ tự timestamp
   functions/                 mirona-auth và mirona-video
   local/                     bootstrap, dữ liệu tổng hợp, import review và OAuth Drive
   tests/                     PostgreSQL, Edge, HTTP và trình duyệt
@@ -69,6 +69,7 @@ wsl -d Ubuntu-24.04 --exec $mironaCli --workdir $mironaBackend functions deploy 
 ```
 
 5. Tạo tổ chức và tài khoản Admin ban đầu bằng Auth Dashboard và quyền vận hành được cấp. Gắn đúng Auth user UUID vào profile, bật Admin, cấp role và grant theo phạm vi. Sau khi áp dụng migration 012 và đăng nhập AAL2, Admin có thể tạo lớp và phân công Teacher trong **My Class → Class management** với `roster:write`. Với `accounts:manage`, dùng **Connect an account** để tạo hồ sơ Teacher, gửi lời mời qua domain được duyệt hoặc tạo tài khoản học viên không có email. Xác minh roster trước khi bật **Public student practice** cho lớp có học viên đang ghi danh và tổ chức đã được duyệt catalog công khai. Script `backend/supabase/local/provision-beta-roster.sql` vẫn dùng được để chuẩn bị lớp G1 01 khi cần. Seed và nội dung review local dành cho môi trường thử.
+   Migration 013 bổ sung danh sách Teacher của lớp đã chọn cùng thao tác thêm, đổi và gỡ phân công. Gỡ phân công kết thúc quyền của Teacher với lớp và giữ lịch sử.
 6. Điền public publishable key của Pre-starter vào `backend/supabase/local/auth-config.example.json` khi tạo bản cấu hình triển khai. Đặt JSON công khai trong GitHub variable `MIRONA_HOSTED_AUTH_CONFIG`. Các khóa service-role, mật khẩu DB, access token và OAuth secrets nằm trong hệ thống quản lý bí mật. Frontend đối chiếu API, origin và marker. Bản dev dùng cấu hình loopback được tạo khi khởi động local.
 
 ## Video và Google Drive

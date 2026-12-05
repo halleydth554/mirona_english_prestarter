@@ -53,7 +53,7 @@ function StudentPortal() {
   const [token, setToken] = useState(incoming);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState('');
-  const [groups, setGroups] = useState<Group[]>();
+  const [groups, setGroups] = useState<Group[] | null>();
   const [remember, setRemember] = useState(true);
   const saveLesson = useCallback((slug: string) => {
     setBasic(previous => previous && previous.lessonSlug !== slug ? { ...previous, lessonSlug: slug } : previous);
@@ -107,7 +107,7 @@ function StudentPortal() {
       if (!Array.isArray(rows)) throw new Error('Invalid class list.');
       if (!controller.signal.aborted) setGroups(rows.filter((row): row is Group =>
         typeof row?.id === 'string' && typeof row?.title === 'string'));
-    }).catch(() => { if (!controller.signal.aborted) setGroups([]); });
+    }).catch(() => { if (!controller.signal.aborted) setGroups(null); });
     return () => controller.abort();
   }, [connection, online, retry]);
 
@@ -198,6 +198,8 @@ function StudentPortal() {
   }
 
   const trusted = online && !busy && session.status === 'active' && session.expiresAt > Date.now() ? session.identity : undefined;
+  const waitingForClasses = token === undefined && connection &&
+    (session.status === 'checking' || groups === undefined);
   return <section className="auth-card beta-card student-portal">
     <header className="auth-brand"><img src={mark} width="46" height="46" alt="" /><span>Mirona English Pre-starter</span>
       <a className="staff-sign-in" href={import.meta.env.DEV ? './management.html#teacher' : './auth.html#teacher'}>Teacher / Admin Login</a></header>
@@ -235,9 +237,15 @@ function StudentPortal() {
           {!online ? <p role="status">You’re offline. Connect to the internet to open schoolwork.</p> :
             session.status === 'expired' || session.status === 'revoked' ?
               <p role="status">School access on this device has ended. Ask your teacher for a new link.</p> :
-              connecting || connection && (session.status === 'checking' && token === undefined || groups === undefined) ?
+              connecting || waitingForClasses ?
                 <p role="status">Opening Mirona English Pre-starter…</p> :
-                !connection || !groups?.length ? <p role="status">School sign-in is unavailable. <button onClick={() => setRetry(n => n + 1)}>Try again</button></p> : null}
+                !connection ? <p role="status">School sign-in is unavailable. <button onClick={() => setRetry(n => n + 1)}>Try again</button></p> :
+                  token === undefined && groups === null ?
+                    <p role="status">The class list could not be loaded. <button onClick={() => setRetry(n => n + 1)}>Try again</button></p> :
+                    token === undefined && groups?.length === 0 ?
+                      <p role="status">No classes are open for Basic Practice yet. Ask your teacher to open your class.
+                        {' '}<button onClick={() => setRetry(n => n + 1)}>Check again</button>
+                      </p> : null}
         </div>
       </div>}
   </section>;

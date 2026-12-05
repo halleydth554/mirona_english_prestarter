@@ -66,6 +66,8 @@ function Portal({ connection }: { connection: Connection }) {
   const [identities, setIdentities] = useState<Identity[]>([]);
   const [selectedOrg, setSelectedOrg] = useState('');
   const [refresh, setRefresh] = useState(0);
+  const [rosterVersion, setRosterVersion] = useState(0);
+  const rosterChanged = () => setRosterVersion(version => version + 1);
   useEffect(() => {
     let live = true;
     let generation = 0;
@@ -129,8 +131,9 @@ function Portal({ connection }: { connection: Connection }) {
       {!identity ? <><h1>Access denied</h1><p>This account is unavailable for the selected portal.</p></> :
         identity.status === 'mfa-required' ? <Mfa connection={connection} done={() => setRefresh(n => n + 1)} /> :
         identity.status === 'active' ? <div key={identity.org_id + ':' + identity.profile_id}>
-          <SchoolWorkspace identity={identity} connection={connection} />
-          {identity.role === 'admin' && <ProvisionAccount identity={identity} connection={connection} />}
+          <SchoolWorkspace identity={identity} connection={connection} rosterVersion={rosterVersion} onLearnerAdded={rosterChanged} />
+          {identity.role === 'admin' && <ProvisionAccount identity={identity} connection={connection}
+            rosterVersion={rosterVersion} onLearnerConnected={rosterChanged} />}
         </div> :
         <><h1>{identity.status === 'disabled' ? 'Account disabled' : 'Session expired'}</h1>
           <p>{identity.status === 'disabled' ? 'Contact your school to restore access.' : 'Sign out and sign in again to continue.'}</p></>}
@@ -194,12 +197,14 @@ function Mfa({ connection, done }: { connection: Connection; done: () => void })
   </>;
 }
 
-function ProvisionAccount({ identity, connection }: { identity: Identity; connection: Connection }) {
+function ProvisionAccount({ identity, connection, rosterVersion, onLearnerConnected }: {
+  identity: Identity; connection: Connection; rosterVersion: number; onLearnerConnected: () => void;
+}) {
   const [mode, setMode] = useState<'teacher' | 'student'>('teacher');
   const [profile, setProfile] = useState('');
   const [saved, setSaved] = useState(false);
   const profiles = useSchoolData<{ profile_id: string; display_name: string; roster_code: string | null }[]>(
-    identity.org_id + ':' + mode, async signal => rpc(connection).rpc('account_connection_profiles', {
+    identity.org_id + ':' + mode + ':' + rosterVersion, async signal => rpc(connection).rpc('account_connection_profiles', {
       p_org: identity.org_id, p_role: mode,
     }).abortSignal(signal),
   );
@@ -232,7 +237,8 @@ function ProvisionAccount({ identity, connection }: { identity: Identity; connec
       requireOk(result);
       setProfile('');
       setSaved(true);
-      profiles.reload();
+      if (mode === 'student') onLearnerConnected();
+      else profiles.reload();
     }}>
       <label>{mode === 'teacher' ? 'Teacher profile' : 'Learner profile'}<select name="profile" required
         value={profiles.data?.some(item => item.profile_id === profile) ? profile : ''}
@@ -247,7 +253,7 @@ function ProvisionAccount({ identity, connection }: { identity: Identity; connec
       </select></label>
       {mode === 'teacher' && <label>School email<input name="email" type="email" required maxLength={254} autoComplete="off" /></label>}
     </Form>
-    {saved && <p role="status">Account request completed.</p>}
+    {saved && <p role="status">{mode === 'student' ? 'Learner account created and activated.' : 'Account request completed.'}</p>}
   </section>;
 }
 
