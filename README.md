@@ -104,7 +104,7 @@ Pages build có `index.html`, `management.html`, `auth.html`, asset và giấy p
 | Student Portal, Tên + Lớp, Basic Practice | Luồng V2 hiện có. Tên + Lớp mở Explore công khai từ lớp được duyệt. |
 | Trusted Device, Remember Me, 120 ngày, nhiều thiết bị | Backend kiểm tra hạn, thu hồi và ghi danh. Mỗi thiết bị dùng link riêng nhưng cùng UUID học viên. |
 | Ghép thiết bị do phụ huynh tự quản lý | Chưa có màn hình tự cấp link. Phụ huynh có thể mở link do staff cấp. |
-| Teacher, Admin và Student Results | Cổng staff, roster, quyền theo lớp, MFA, báo cáo và quản lý lớp theo grant trên local và hosted. |
+| Teacher, Admin và Student Results | Dùng `auth.html#teacher` hoặc `auth.html#admin` để kiểm tra cùng cổng staff trên local và Pages. Admin có lớp, học viên, giáo viên, giáo trình, danh mục câu hỏi và media, cùng nhật ký theo quyền. Teacher xem lớp được phân công, soạn bài và xuất báo cáo. Các màn quản trị mô phỏng vẫn mở từ `management.html` trong chế độ dev. |
 | Assignment Builder, Question Bank CMS | Builder lớp có bản nháp và lịch sử. CMS và Assignment Lab có công cụ phát triển/fixture, cùng các RPC nội dung có quyền. Phát hành cloud tiếp tục theo cổng kiểm tra backend hiện có. |
 | Bài 1–5, Mixed Review, tutorial, audio, session và Rewards | Explore tương tác lấy nội dung và ảnh đã duyệt theo phiên bản từ Supabase. Bản review và challenge chấm điểm chạy trong local. Các nội dung review, fixture và lab ở ngoài bundle công khai. |
 | Assessment | Giữ assessment RPC và kết quả local có server chấm. Official scoring tiếp tục theo cổng nghiệm thu hiện hành. |

@@ -121,7 +121,9 @@ try {
   await admin.click('Verify code');
   await admin.see('Administrator workspace');
   if (review) {
-    await admin.click('My Class');
+    await admin.click('Teachers');
+    await admin.wait('document.querySelector(".live-staff-table tbody tr") !== null', 'teacher directory loads through Supabase');
+    await admin.click('Classes');
     await admin.see('Class management');
     await admin.wait('[...document.querySelector(".beta-workspace select").options].some(option => option.text === "G1 01")', 'local class choices loaded');
     const groupName = 'Review browser class';
@@ -134,6 +136,8 @@ try {
       await admin.see('Class created.');
     }
     await admin.wait('!!(' + groupOption + ')', 'review class selected');
+    await admin.click('Students');
+    await admin.wait('!!(' + groupOption + ')', 'student class choices loaded');
     await admin.value('(() => { const select=document.querySelector(".beta-workspace select"); select.value=(' +
       groupOption + ').value; select.dispatchEvent(new Event("change",{bubbles:true})); })()');
     await admin.wait('document.querySelector(".beta-panel h2")?.textContent === ' + JSON.stringify(groupName), 'review class roster');

@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { csv } from '../../domain/administration';
 import { rpc } from '../auth/client';
 import type { Connection } from '../auth/client';
 import { GuardianConsent, VideoAdmin, VideoAssignmentEditor, VideoResults } from '../video/StaffVideo';
 import { useSchoolData } from './workspace-data';
 import type { SchoolWorld, SchoolWorkspaceProps } from './workspace-data';
+import { AdminCatalog, AdminRecords } from './AdminWorkspace';
+import './staff-workspace.css';
 
 type StaffClass = { id: string; title: string; public_student_login: boolean };
 type Learner = { id: string; display_name: string; student_code: string | null; status: string; enrollment_id: string; login_name: string | null };
@@ -15,53 +18,100 @@ type Result = { session_id: string; display_name: string; lesson: string; starte
   attempts: number; first_correct: number; assignment_revision?: number; challenge?: number; retries?: number };
 const exerciseName = (value: string) => value.replaceAll('-', ' ').replace(/^./, letter => letter.toUpperCase());
 
-export default function TeacherWorkspace({ connection, identity, rosterVersion, onLearnerAdded }: SchoolWorkspaceProps & {
-  rosterVersion: number; onLearnerAdded: () => void;
+const commonPages = [['overview', 'Overview'], ['classes', 'My Class'], ['lessons', 'Lessons'],
+  ['assignments', 'Assignments'], ['results', 'Student Results'], ['reports', 'Reports'], ['settings', 'Settings']] as const;
+const adminPages = [['overview', 'Overview'], ['classes', 'Classes'], ['students', 'Students'], ['teachers', 'Teachers'],
+  ['curriculum', 'Curriculum'], ['questions', 'Question Bank'], ['media', 'Media Library'], ['results', 'Student Results'],
+  ['reports', 'Reports'], ['audit', 'Audit Log'], ['settings', 'Settings']] as const;
+
+export default function TeacherWorkspace({ connection, identity, rosterVersion, onLearnerAdded, accounts }: SchoolWorkspaceProps & {
+  rosterVersion: number; onLearnerAdded: () => void; accounts?: (mode: 'student' | 'teacher') => ReactNode;
 }) {
   const org = identity.org_id;
-  const [panel, setPanel] = useState('Overview');
+  const admin = identity.role === 'admin';
+  const pages = admin ? adminPages : commonPages;
+  const [path, setPath] = useState(() => location.hash);
+  const panel = pages.find(([key]) => path === `#${identity.role}/${key}`)?.[0] ?? 'overview';
+  const classPage = panel === 'classes' || panel === 'students' || panel === 'assignments' || panel === 'results' || panel === 'reports';
   const [classId, setClass] = useState('');
   const [lessonId, setLesson] = useState('');
-  const classes = useSchoolData<StaffClass[]>(org, async signal => connection.client.schema('mirona_v2')
-    .from('classes').select('id,title,public_student_login').eq('org_id', org).eq('status', 'active').order('title').abortSignal(signal));
+  const classes = useSchoolData<StaffClass[]>(classPage || panel === 'overview' ? org : '', async signal => {
+    const table = connection.client.schema('mirona_v2').from('classes');
+    const list = admin ? table.select('id,title,public_student_login') :
+      table.select('id,title,public_student_login,teacher_class_assignments!inner(teacher_id)');
+    if (!admin) {
+      const now = new Date().toISOString();
+      list.eq('teacher_class_assignments.teacher_id', identity.profile_id)
+        .lte('teacher_class_assignments.started_at', now)
+        .or(`ended_at.is.null,ended_at.gt.${now}`, { referencedTable: 'teacher_class_assignments' });
+    }
+    return list.eq('org_id', org).eq('status', 'active').order('title').abortSignal(signal);
+  });
   const actualClass = classes.data?.find(row => row.id === classId) ?? classes.data?.[0];
-  const catalog = useSchoolData<SchoolWorld[]>(org, async () => rpc(connection).rpc('beta_worlds', { p_org: org }));
+  const catalog = useSchoolData<SchoolWorld[]>(panel === 'lessons' || panel === 'assignments' ? org : '', async signal =>
+    rpc(connection).rpc('beta_worlds', { p_org: org }).abortSignal(signal));
   const actualLesson = catalog.data?.find(row => row.lesson_id === lessonId) ?? catalog.data?.[0];
-  const roster = useSchoolData<Learner[]>(actualClass ? actualClass.id + ':' + rosterVersion : '',
+  const showRoster = panel === 'students' || (panel === 'classes' && !admin);
+  const roster = useSchoolData<Learner[]>(showRoster && actualClass ? actualClass.id + ':' + rosterVersion : '',
     async signal => rpc(connection).rpc('beta_roster', { p_org: org, p_class: actualClass?.id }).abortSignal(signal));
-  return <div className="beta-workspace">
-    <h1>{identity.role === 'admin' ? 'Administrator workspace' : 'Teacher workspace'}</h1>
-    <nav className="beta-tools" aria-label="Teacher workspace">
-      {['Overview', 'My Class', 'Lessons', ...(identity.role === 'teacher' ? ['Assignments'] : []), 'Student Results', 'Reports', 'Settings'].map(item =>
-        <button type="button" key={item} aria-pressed={panel === item} onClick={() => setPanel(item)}>{item}</button>)}
+  useEffect(() => {
+    const sync = () => setPath(location.hash);
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+  return <div className="beta-workspace live-staff">
+    <nav className="live-staff-nav" aria-label={admin ? 'Administrator navigation' : 'Teacher navigation'}>
+      {pages.map(([key, label]) => <button type="button" key={key} aria-current={panel === key ? 'page' : undefined}
+        onClick={() => { location.hash = `${identity.role}/${key}`; }}>{label}</button>)}
     </nav>
-    <label>Class<select disabled={!actualClass} value={actualClass?.id ?? ''} onChange={event => setClass(event.target.value)}>
-      {!actualClass && <option value="">No class available</option>}
+    <div className="live-staff-content">
+    <h1>{admin ? 'Administrator workspace' : 'Teacher workspace'}</h1>
+    {panel !== 'overview' && <h2 className="live-staff-title">{pages.find(([key]) => key === panel)?.[1]}</h2>}
+    {classPage && <label>Class<select disabled={!actualClass} value={actualClass?.id ?? ''} onChange={event => setClass(event.target.value)}>
+      {!actualClass && <option value="">{!classes.data && !classes.error ? 'Loading classes…' : 'No class available'}</option>}
       {classes.data?.map(row => <option key={row.id} value={row.id}>{row.title}</option>)}</select></label>
-    {classes.error && <p role="alert">The class list could not be loaded.</p>}
-    {panel === 'Overview' && <p>{actualClass ? 'Open My Class to see the current roster.' : 'No classes are available for this account.'}</p>}
-    {panel === 'My Class' && actualClass && <section className="beta-panel"><h2>{actualClass.title}</h2>
-      {roster.error && <p role="alert">Could not load this roster.</p>}
+    }
+    {classes.error ? <p role="alert">The class list could not be loaded. <button type="button" onClick={classes.reload}>Try again</button></p> :
+      classPage && classes.data?.length === 0 && <p>{admin ? 'Create a class under Classes to get started.' : 'Ask an administrator to assign you to a class.'}</p>}
+    {panel === 'overview' && (classes.data ? <>
+      <p>{actualClass ? (admin ? `${classes.data.length} active classes.` : 'Open My Class to see the current roster.') :
+        'No classes are available for this account.'}</p>
+      <ul className="beta-reading">{classes.data.map(row => <li key={row.id}>
+        <button type="button" onClick={() => { setClass(row.id); location.hash = `${identity.role}/classes`; }}>{row.title}</button>
+        {admin && <small> {row.public_student_login ? 'Listed for Basic Practice' : 'Hidden from student sign-in'}</small>}
+      </li>)}</ul>
+    </> : !classes.error && <p role="status">Loading classes…</p>)}
+    {showRoster && actualClass && <section className="beta-panel"><h2>{actualClass.title}</h2>
+      {roster.error ? <p role="alert">Could not load this roster. <button type="button" onClick={roster.reload}>Try again</button></p> :
+        !roster.data ? <p role="status">Loading roster…</p> : roster.data.length === 0 && <p>No learners are enrolled in this class.</p>}
       <ul className="beta-reading">{roster.data?.map(row => <LearnerName key={row.id} row={row} org={org} connection={connection} refresh={roster.reload} transfer={identity.role === 'admin' ? { from: actualClass.id, classes: classes.data ?? [] } : undefined} />)}</ul>
       <AddLearner key={actualClass.id} org={org} group={actualClass.id} connection={connection}
         refresh={onLearnerAdded} admin={identity.role === 'admin'} />
     </section>}
-    {panel === 'My Class' && identity.role === 'admin' &&
+    {panel === 'students' && accounts?.('student')}
+    {panel === 'classes' && admin &&
       <ClassSettings org={org} connection={connection} group={actualClass} refresh={classes.reload} select={setClass} />}
-    {panel === 'Lessons' && <ul>{catalog.data?.map(row => <li key={row.lesson_id}>{row.title} · v{row.version}</li>)}</ul>}
-    {panel === 'Assignments' && actualClass && <section className="beta-panel"><h2>Assignments</h2>
+    {panel === 'teachers' && <><AdminRecords org={org} connection={connection} view="teachers" revision={rosterVersion} />{accounts?.('teacher')}</>}
+    {panel === 'curriculum' && <AdminCatalog org={org} connection={connection} />}
+    {(panel === 'questions' || panel === 'media' || panel === 'audit') && <AdminRecords key={panel} org={org} connection={connection} view={panel} />}
+    {(panel === 'lessons' || panel === 'assignments') && (catalog.error ? <p role="alert">The lesson catalog could not be loaded. <button type="button" onClick={catalog.reload}>Try again</button></p> :
+      !catalog.data ? <p role="status">Loading lessons…</p> : catalog.data.length === 0 && <p>No reviewed lesson is available for this school.</p>)}
+    {panel === 'lessons' && <ul className="beta-reading">{catalog.data?.map(row => <li key={row.lesson_id}>
+      <strong>{row.title}</strong> · v{row.version}<p>{row.summary}</p></li>)}</ul>}
+    {panel === 'assignments' && actualClass && actualLesson && <section className="beta-panel"><h2>Assignment Builder</h2>
       <label>Lesson<select value={actualLesson?.lesson_id ?? ''} onChange={event => setLesson(event.target.value)}>
         {catalog.data?.map(row => <option key={row.lesson_id} value={row.lesson_id}>{row.title}</option>)}</select></label>
-      {actualLesson ? <AssignmentEditor key={actualClass.id + ':' + actualLesson.version_id} org={org}
-        connection={connection} group={actualClass.id} world={actualLesson} /> : <p>No reviewed lesson is available.</p>}
-      {actualLesson && <VideoAssignmentEditor key={'video:' + actualClass.id + ':' + actualLesson.version_id} org={org}
-        connection={connection} group={actualClass.id} version={actualLesson.version_id} />}
+      <AssignmentEditor key={actualClass.id + ':' + actualLesson.version_id} org={org}
+        connection={connection} group={actualClass.id} world={actualLesson} />
+      <VideoAssignmentEditor key={'video:' + actualClass.id + ':' + actualLesson.version_id} org={org}
+        connection={connection} group={actualClass.id} version={actualLesson.version_id} />
     </section>}
-    {(panel === 'Student Results' || panel === 'Reports') && actualClass &&
-      <ClassResults key={actualClass.id} connection={connection} org={org} group={actualClass.id} exportReport={panel === 'Reports'} />}
-    {panel === 'Student Results' && actualClass && <VideoResults key={'video:' + actualClass.id} connection={connection} org={org} group={actualClass.id} />}
-    {panel === 'Settings' && identity.role === 'admin' && <VideoAdmin connection={connection} org={org} />}
-    {panel === 'Settings' && identity.role === 'teacher' && <p>Ask your school administrator for account or class access changes.</p>}
+    {(panel === 'results' || panel === 'reports') && actualClass &&
+      <ClassResults key={panel + actualClass.id} connection={connection} org={org} group={actualClass.id} exportReport={panel === 'reports'} />}
+    {panel === 'results' && actualClass && <VideoResults key={'video:' + actualClass.id} connection={connection} org={org} group={actualClass.id} />}
+    {panel === 'settings' && admin && <VideoAdmin connection={connection} org={org} />}
+    {panel === 'settings' && !admin && <p>Ask your school administrator for account or class access changes.</p>}
+    </div>
   </div>;
 }
 
@@ -219,19 +269,38 @@ function AddLearner({ org, group, connection, refresh, admin }: {
 }
 
 function ClassResults({ group, org, connection, exportReport }: { group: string; org: string; connection: Connection; exportReport: boolean }) {
-  const results = useSchoolData<Result[]>(group, async () => rpc(connection).rpc('beta_results', { p_org: org, p_class: group }));
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
+  const results = useSchoolData<Result[]>(group, async signal => rpc(connection).rpc('beta_results', { p_org: org, p_class: group }).abortSignal(signal));
   const percent = (row: Result) => row.attempts ? Math.round(row.first_correct * 100 / row.attempts) + '%' : '—';
-  function download() {
-    const url = URL.createObjectURL(new Blob([csv([['Learner', 'Lesson', 'Assignment version', 'Challenge', 'First try', 'Retries', 'Started'],
-      ...(results.data ?? []).map(row => [row.display_name, row.lesson, String(row.assignment_revision ?? ''), String(row.challenge ?? ''),
-        percent(row), String(row.retries ?? ''), row.started_at])])], { type: 'text/csv;charset=utf-8' }));
-    const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'mirona-class-results.csv'; anchor.click();
+  function download(rows: string[][], filename: string) {
+    const url = URL.createObjectURL(new Blob([csv(rows)], { type: 'text/csv;charset=utf-8' }));
+    const anchor = document.createElement('a'); anchor.href = url; anchor.download = filename; anchor.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 0);
   }
+  async function exportRoster() {
+    setExporting(true); setExportError('');
+    try {
+      const result = await rpc(connection).rpc('export_roster', { p_org: org, p_class: group });
+      if (result.error) {
+        setExportError(result.error.code === '42501' ? 'Your account needs permission to export this roster.' : 'Could not export the class roster.');
+        return;
+      }
+      const rows = result.data as { display_name: string; status: string }[];
+      download([['Learner', 'Status'], ...rows.map(row => [row.display_name, row.status])], 'mirona-class-roster.csv');
+    } catch { setExportError('Could not export the class roster.'); }
+    finally { setExporting(false); }
+  }
   return <section className="beta-panel"><h2>{exportReport ? 'Reports' : 'Student Results'}</h2>
-    {results.error ? <p role="alert">Class results could not be loaded.</p> : !results.data ? <p role="status">Opening results…</p> :
+    {exportReport && <button type="button" disabled={exporting} onClick={() => void exportRoster()}>Download class roster CSV</button>}
+    {exportError && <p role="alert">{exportError}</p>}
+    {results.error ? <p role="alert">Class results could not be loaded. <button type="button" onClick={results.reload}>Try again</button></p> : !results.data ? <p role="status">Opening results…</p> :
       results.data.length ? <>
-        {exportReport && <button type="button" onClick={download}>Download CSV</button>}
+        {exportReport && <button type="button" onClick={() => download([
+          ['Learner', 'Lesson', 'Assignment version', 'Challenge', 'First try', 'Retries', 'Started'],
+          ...(results.data ?? []).map(row => [row.display_name, row.lesson, String(row.assignment_revision ?? ''), String(row.challenge ?? ''),
+            percent(row), String(row.retries ?? ''), row.started_at]),
+        ], 'mirona-class-results.csv')}>Download results CSV</button>}
         <ul className="beta-reading">{results.data.map(row => <li key={row.session_id}>
           <strong>{row.display_name}</strong> · {row.lesson}<p>{row.completed_at ? 'Completed' : 'In progress'} · First try {percent(row)}</p>
           {row.assignment_revision && <p>Assignment v{row.assignment_revision} · Challenge {row.challenge} · {row.retries} retries</p>}
@@ -261,7 +330,7 @@ function LearnerName({ row, org, connection, refresh, transfer }: {
       else setMessage('Could not update this learner.');
     } catch { setMessage('Could not update this learner.'); } finally { setBusy(false); }
   }
-  return <li><strong>{row.display_name}</strong> <small>{row.student_code} ? {row.status}</small>
+  return <li><strong>{row.display_name}</strong> <small>{row.student_code ? row.student_code + ' · ' : ''}{row.status}</small>
     <details><summary>Edit display name</summary><form onSubmit={event => {
       event.preventDefault();
       void change('beta_rename_student', { p_student: row.id, p_name: new FormData(event.currentTarget).get('name') });
@@ -376,7 +445,8 @@ function AssignmentForm({ data, connection, org, group, world, reload }: {
         p_expected: latest?.revision ?? 0, p_challenges: rows, p_publish: publish });
       if (reply.error) setMessage('Changes could not be saved. Reload the configuration and check availability.');
       else reload();
-    } finally { setPending(false); }
+    } catch { setMessage('Could not reach the assignment service. Try again.'); }
+    finally { setPending(false); }
   }
   return <><fieldset data-lesson={world.lesson_id} disabled={pending}>
     {rows.map((row, index) => <fieldset key={index}><legend>Challenge {index + 1}</legend>
@@ -394,7 +464,8 @@ function AssignmentForm({ data, connection, org, group, world, reload }: {
       <button type="button" disabled={!valid} onClick={() => void save(false)}>Save Draft</button>
       <button type="button" disabled={!valid || !data.can_publish} onClick={() => void save(true)}>Publish Changes</button>
     </div>
-  </fieldset>{!data.can_publish && <p>Publishing is pending school setup.</p>}{message && <p role="alert">{message}</p>}
+  </fieldset>{!types.length && <p>This published lesson has no eligible questions for scored assignments.</p>}
+    {!data.can_publish && <p>Scored assignments are awaiting school release. Available drafts can be saved here.</p>}{message && <p role="alert">{message}</p>}
     {preview && <ol>{rows.map((row, i) => <li key={i}>{exerciseName(row.exercise)} · {row.count} questions</li>)}</ol>}
     <details><summary>Assignment history</summary><ul>{data.versions.map(row => <li key={row.revision}>
       Version {row.revision} · {row.published ? 'Published' : 'Draft'}

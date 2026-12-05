@@ -19,21 +19,25 @@ function entryRole(): StaffRole {
 const callbackType = new URLSearchParams(location.hash.slice(1)).get('type');
 const recoveryLink = callbackType === 'recovery' || callbackType === 'invite';
 
-function Form({ action, text, children }: { action: (form: FormData) => Promise<void>; text: string; children: ReactNode }) {
+class StaffFormError extends Error {}
+
+function Form({ action, text, children, disabled = false }: {
+  action: (form: FormData) => Promise<void>; text: string; children: ReactNode; disabled?: boolean;
+}) {
   const [pending, setPending] = useState(false);
-  const [failure, setFailure] = useState(false);
+  const [failure, setFailure] = useState('');
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || disabled) return;
     const form = new FormData(event.currentTarget);
-    setPending(true); setFailure(false);
+    setPending(true); setFailure('');
     try { await action(form); }
-    catch { setFailure(true); }
+    catch (error) { setFailure(error instanceof StaffFormError ? error.message : 'This request could not be completed. Check the details and try again.'); }
     finally { setPending(false); }
   }
-  return <form onSubmit={event => void submit(event)}><fieldset disabled={pending}>{children}</fieldset>
-    {failure && <p className="auth-error" role="alert">This request could not be completed. Check the details and try again.</p>}
-    <button className="auth-primary" disabled={pending}>{pending ? 'Please wait…' : text}</button>
+  return <form onSubmit={event => void submit(event)}><fieldset disabled={pending || disabled}>{children}</fieldset>
+    {failure && <p className="auth-error" role="alert">{failure}</p>}
+    <button className="auth-primary" disabled={pending || disabled}>{pending ? 'Please wait…' : text}</button>
   </form>;
 }
 const formValue = (form: FormData, name: string) => String(form.get(name) ?? '');
@@ -130,14 +134,20 @@ function Portal({ connection }: { connection: Connection }) {
         {allowed.map((row, index) => <option key={row.org_id} value={row.org_id}>School {index + 1}</option>)}</select></label>}
       {!identity ? <><h1>Access denied</h1><p>This account is unavailable for the selected portal.</p></> :
         identity.status === 'mfa-required' ? <Mfa connection={connection} done={() => setRefresh(n => n + 1)} /> :
-        identity.status === 'active' ? <div key={identity.org_id + ':' + identity.profile_id}>
-          <SchoolWorkspace identity={identity} connection={connection} rosterVersion={rosterVersion} onLearnerAdded={rosterChanged} />
-          {identity.role === 'admin' && <ProvisionAccount identity={identity} connection={connection}
-            rosterVersion={rosterVersion} onLearnerConnected={rosterChanged} />}
+        identity.status === 'active' ? <div key={identity.org_id + ':' + identity.profile_id + ':' + identity.role}>
+          <SchoolWorkspace identity={identity} connection={connection} rosterVersion={rosterVersion} onLearnerAdded={rosterChanged}
+            accounts={identity.role === 'admin' ? mode => <ProvisionAccount key={mode} identity={identity} connection={connection}
+              initialMode={mode} rosterVersion={rosterVersion} onAccountChanged={rosterChanged} /> : undefined} />
         </div> :
         <><h1>{identity.status === 'disabled' ? 'Account disabled' : 'Session expired'}</h1>
           <p>{identity.status === 'disabled' ? 'Contact your school to restore access.' : 'Sign out and sign in again to continue.'}</p></>}
       <button className="auth-logout" type="button" onClick={() => void logout()}>Sign out</button>
+      {identities.some(row => row.role !== role && (row.status === 'active' || row.status === 'mfa-required')) &&
+        <button className="auth-text" type="button" onClick={() => {
+          const next = role === 'teacher' ? 'admin' : 'teacher';
+          history.replaceState(null, '', '#' + next);
+          setRole(next);
+        }}>Open {role === 'teacher' ? 'Administrator' : 'Teacher'} portal</button>}
     </>;
   }
   if (stage === 'sent') return <><h1>Check your inbox</h1><p>If the account can reset its password, a link will arrive shortly.</p>
@@ -197,10 +207,10 @@ function Mfa({ connection, done }: { connection: Connection; done: () => void })
   </>;
 }
 
-function ProvisionAccount({ identity, connection, rosterVersion, onLearnerConnected }: {
-  identity: Identity; connection: Connection; rosterVersion: number; onLearnerConnected: () => void;
+function ProvisionAccount({ identity, connection, initialMode, rosterVersion, onAccountChanged }: {
+  identity: Identity; connection: Connection; initialMode: 'teacher' | 'student'; rosterVersion: number; onAccountChanged: () => void;
 }) {
-  const [mode, setMode] = useState<'teacher' | 'student'>('teacher');
+  const [mode, setMode] = useState(initialMode);
   const [profile, setProfile] = useState('');
   const [saved, setSaved] = useState(false);
   const profiles = useSchoolData<{ profile_id: string; display_name: string; roster_code: string | null }[]>(
@@ -208,17 +218,18 @@ function ProvisionAccount({ identity, connection, rosterVersion, onLearnerConnec
       p_org: identity.org_id, p_role: mode,
     }).abortSignal(signal),
   );
-  return <section className="auth-tools"><h2>Connect an account</h2>
+  return <section className="beta-panel"><h2>Connect an account</h2>
     <details><summary>Create teacher profile</summary>
       <Form text="Create teacher profile" action={async form => {
         const result = await rpc(connection).rpc('create_teacher_profile', {
           p_org: identity.org_id, p_name: formValue(form, 'name'),
         });
+        if (result.error?.code === '42501') throw new StaffFormError('Your administrator account needs permission to manage accounts.');
         requireOk(result);
         setSaved(false);
         setMode('teacher');
         setProfile(result.data);
-        profiles.reload();
+        onAccountChanged();
       }}><label>Teacher name<input name="name" required maxLength={80} autoComplete="off" /></label></Form>
     </details>
     <label>Account type<select value={mode} onChange={event => {
@@ -228,17 +239,27 @@ function ProvisionAccount({ identity, connection, rosterVersion, onLearnerConnec
     }}>
       <option value="teacher">Teacher invitation</option><option value="student">Learner without email</option>
     </select></label>
-    <Form text={mode === 'teacher' ? 'Send staff invitation' : 'Create learner account'} action={async form => {
+    {profiles.error && <p role="alert">Could not load eligible profiles. <button type="button" onClick={profiles.reload}>Try again</button></p>}
+    <Form key={mode} disabled={!profiles.data?.length}
+      text={mode === 'teacher' ? 'Send staff invitation' : 'Create learner account'} action={async form => {
       setSaved(false);
       const result = await connection.client.functions.invoke('mirona-auth', { body: {
         action: mode === 'teacher' ? 'invite-teacher' : 'provision-student',
         orgId: identity.org_id, profileId: formValue(form, 'profile').trim(), email: formValue(form, 'email').trim(),
       } });
-      requireOk(result);
+      if (result.error) {
+        const response: unknown = result.error.context;
+        const details = response instanceof Response ? await response.clone().json().catch(() => null) : null;
+        if (details?.error === 'Email domain unavailable') throw new StaffFormError('This email domain is not on the school invitation list.');
+        if (response instanceof Response && response.status === 403) throw new StaffFormError('The account could not be linked. Check your permissions and select an unconnected profile.');
+        if (response instanceof Response && response.status === 409) throw new StaffFormError(mode === 'teacher' ?
+          'The invitation could not be sent or linked. Check whether the email already has a school account, then ask the operator to check the Auth logs.' :
+          'The learner account could not be linked. Refresh the profiles and try again.');
+        throw new StaffFormError('The school account service is unavailable. Try again.');
+      }
       setProfile('');
       setSaved(true);
-      if (mode === 'student') onLearnerConnected();
-      else profiles.reload();
+      onAccountChanged();
     }}>
       <label>{mode === 'teacher' ? 'Teacher profile' : 'Learner profile'}<select name="profile" required
         value={profiles.data?.some(item => item.profile_id === profile) ? profile : ''}
@@ -253,7 +274,7 @@ function ProvisionAccount({ identity, connection, rosterVersion, onLearnerConnec
       </select></label>
       {mode === 'teacher' && <label>School email<input name="email" type="email" required maxLength={254} autoComplete="off" /></label>}
     </Form>
-    {saved && <p role="status">{mode === 'student' ? 'Learner account created and activated.' : 'Account request completed.'}</p>}
+    {saved && <p role="status">{mode === 'student' ? 'Learner account created and activated.' : 'Invitation sent. The teacher must accept before they can be assigned to a class.'}</p>}
   </section>;
 }
 

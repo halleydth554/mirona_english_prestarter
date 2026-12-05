@@ -33,6 +33,9 @@ export async function videoRequest(connection: Connection, org: string, action: 
   if (options.body) headers.set('Content-Type', typeof options.body === 'string' ? 'application/json' : 'application/octet-stream');
   const response = await fetch(connection.environment.url + '/functions/v1/mirona-video/' + action, {
     method: 'POST', headers, body: options.body, signal: options.signal, redirect: 'error', cache: 'no-store',
+  }).catch((error: unknown) => {
+    if (options.signal?.aborted) throw error;
+    throw new Error('Could not connect to the school video service. Try again or ask your administrator to check the video connection.');
   });
   if (!response.ok) {
     const details = await response.json().catch(() => undefined);

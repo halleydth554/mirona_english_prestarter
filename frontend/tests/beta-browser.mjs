@@ -21,6 +21,7 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     if (!location.pathname.startsWith('/mirona_english_prestarter/') || !location.search.includes('ui-fixture')) return;
     const host='http://127.0.0.1:45431';
     const teacher=location.pathname.endsWith('/auth.html');
+    const staffRole=location.search.includes('admin-fixture') ? 'admin' : 'teacher';
     const id='00000000-0000-4000-8000-000000000001', org='00000000-0000-4000-8000-000000000002';
     const user={id, aud:'authenticated', role:'authenticated', email:'ui@example.test', app_metadata:{}, user_metadata:{}};
     const payload=btoa(JSON.stringify({sub:id,exp: Math.floor(Date.now()/1000)+3600})).replace(/=+$/,'');
@@ -49,7 +50,7 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
       switch(endpoint){
         case 'environment':return json('local');
         case 'user':return json(user);
-        case 'me':return json([{org_id:org,profile_id:id,display_name:'Fixture learner',role:'teacher',status:'active'}]);
+        case 'me':return json([{org_id:org,profile_id:id,display_name:'Fixture staff member',role:staffRole,status:'active'}]);
         case 'student_login_classes':
           if(recoverEmptyClassList && ++classRequests===1)return json({},503);
           if(recoverEmptyClassList && classRequests===2)return json([]);
@@ -60,6 +61,10 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
         case 'public_student_explore':return json([{id:'item-1',text:'Reviewed text',
           ...(location.search.includes('published-explore') && args.p_version==='version-1' ? {explore:numberExplore} : {})}]);
         case 'classes':return json([{id:'fixture-class',title:'Fixture class'}]);
+        case 'teachers':return json([{id,profiles:{display_name:'Fixture teacher',status:'active'}}]);
+        case 'account_connection_profiles':return json([{profile_id:id,display_name:'Unconnected fixture profile',roster_code:null}]);
+        case 'lesson_versions':return json([{id,version:1,title:'Fixture curriculum entry',summary:'A reviewed lesson',status:'published'}]);
+        case 'question_versions':return json([{id,registry_key:'matching-pairs',skill_key:'letters',difficulty:'starter',version:1,status:'draft'}]);
         case 'beta_worlds':return json(worlds);
         case 'beta_roster':return json(names);
         case 'beta_rename_student':names=names.map(n=>n.id===args.p_student?{...n,display_name:args.p_name}:n);return json(null);
@@ -163,6 +168,18 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     await click('Student Results');
     await see('No reviewed school results are available');
     await image('results-ui-fixture', directory);
+    await click('Reports');
+    await see('Download class roster CSV');
+    await go(beta + 'auth.html?ui-fixture=1&admin-fixture=1#admin/teachers', 'Fixture teacher');
+    await see('Connect an account');
+    await click('Curriculum');
+    await see('Fixture curriculum entry');
+    await rpc('Page.reload');
+    await see('Fixture curriculum entry');
+    await click('Question Bank');
+    await see('matching pairs');
+    await viewport(390, 920, true);
+    await bounds(390);
   } finally {
     await rpc('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   }

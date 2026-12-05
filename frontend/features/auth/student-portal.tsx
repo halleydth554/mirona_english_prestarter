@@ -202,7 +202,7 @@ function StudentPortal() {
     (session.status === 'checking' || groups === undefined);
   return <section className="auth-card beta-card student-portal">
     <header className="auth-brand"><img src={mark} width="46" height="46" alt="" /><span>Mirona English Pre-starter</span>
-      <a className="staff-sign-in" href={import.meta.env.DEV ? './management.html#teacher' : './auth.html#teacher'}>Teacher / Admin Login</a></header>
+      <a className="staff-sign-in" href="./auth.html#teacher">Teacher / Admin Login</a></header>
     {token === undefined && trusted ? <StudentWorkspace key={trusted.profile_id} online={online}
       access={{ kind: 'trusted', identity: trusted, connection: connection! }} logout={() => void logout()} /> :
       token === undefined && basic && !busy && (session.status !== 'checking' || !online) ?
