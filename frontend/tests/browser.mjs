@@ -614,7 +614,8 @@ try {
     .map(name => fetch(school + name).then(response => response.status)));
   assert.ok(privateEntries.every(status => status === 404));
   await verifyPages(join(tmp, 'beta'));
-  assert.ok([...requests].every(url => url.startsWith(base) || url.startsWith(dev) || url.startsWith('blob:' + dev) || url.startsWith('data:')), 'Unexpected external request');
+  assert.ok([...requests].every(url => url.startsWith(base) || url.startsWith(dev) ||
+    url.startsWith('blob:' + base + '/') || url.startsWith('blob:' + dev) || url.startsWith('data:')), 'Unexpected external request');
   assert.deepEqual(errors, []);
   console.log('PASS: Chrome, four widths, Pages base, Question Lab, reload and recovery, audio, Admin/Teacher workflows, and standalone release exclusions.');
 } finally {

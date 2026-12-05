@@ -11,7 +11,8 @@ import type { SchoolWorld, SchoolWorkspaceProps } from './workspace-data';
 type StudentHome = { class_name: string | null; worlds: SchoolWorld[]; assignments_enabled: boolean };
 type Reading = { id: string; text: string; example?: string };
 const study = { speed: 'normal' as const, effects: true };
-const LocalReview = import.meta.env.DEV ? lazy(() => import('./LocalReview')) : undefined;
+const LocalReview = import.meta.env.DEV && import.meta.env.MODE !== 'release-preview'
+  ? lazy(() => import('./LocalReview')) : undefined;
 const StudentVideo = lazy(() => import('../video/StudentVideo'));
 
 export type BasicLearner = { id: string; name: string; group: { id: string; title: string }; expiresAt: number; lessonSlug?: string };
@@ -117,7 +118,8 @@ export default function StudentWorkspace({ access, logout, online, saveLesson }:
           {home.data.worlds.length ? <div className="beta-worlds">{home.data.worlds.map(row =>
             <article key={row.lesson_id}>{LocalReview && connection?.environment.environment === 'local' && row.local_review_key ?
               <Suspense fallback={null}><LocalReview mode="cover" world={row} /></Suspense> :
-              access.kind === 'trusted' && <Cover connection={access.connection} world={row} />}<div>
+              connection && (access.kind === 'trusted' || row.cover_bucket === 'mirona-approved-v2' && row.cover_key) &&
+                <Cover connection={connection} world={row} />}<div>
               <small>Lesson {row.lesson_number}</small><h3>{row.title}</h3><p>{row.summary}</p>
               {row.assigned !== undefined && row.completed !== undefined && <p>{row.completed} of {row.assigned} challenges completed</p>}
               <a className="auth-primary" href={'#student/lessons/' + row.lesson_slug}>Open lesson</a>

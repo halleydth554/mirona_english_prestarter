@@ -31,6 +31,8 @@ npm run dev
 
 Student dùng `http://127.0.0.1:4282/`, Teacher dùng `/management.html#teacher`, Admin dùng `/management.html#admin`. API, PostgreSQL, Studio và Mailpit lần lượt dùng cổng 45431, 45432, 45433 và 45434. `npm run backend:status` xem trạng thái. `npm run backend:stop` dừng riêng backend và giữ dữ liệu. `npm run dev:frontend` chỉ khởi động Vite, `npm run dev:backend` chỉ khởi động backend và áp dụng migration còn thiếu. `backend:seed` và `backend:review` phục vụ trường tổng hợp. Thông tin đăng nhập tổng hợp được tạo mới trong `.local/local-fixture.json`. Frontend chỉ đọc public config do script tạo tại `frontend/auth-config.json`.
 
+Để xem giao diện Student dùng trên Pages với dữ liệu kiểm thử local, dừng Vite đang chạy rồi dùng `npm run dev:release-preview` trên cùng cổng. Chế độ này hiển thị Explore từ catalog và ảnh bìa đã duyệt liên kết với phiên bản bài trong Storage. Dùng `npm run dev:frontend` để mở lại giao diện review nội bộ.
+
 ## Cơ sở dữ liệu và môi trường
 
 - Chuỗi 001–010 giữ nguyên các migration V2, theo thứ tự timestamp. Migration 011 bỏ RPC cấp và đổi hai mã cũ, đồng thời yêu cầu Trusted Device cho quyền học viên. Foundation 001 tạo schema riêng, 002–004 thiết lập danh tính, grant, quy trình, Storage và assessment, 005–008 thêm Beta, Student Portal, practice local và 120 ngày, 009–010 thêm video và lịch sử đồng ý. Các bản giữ nguyên nội dung và timestamp. Chỉ dùng các schema Supabase sẵn có như Auth và Storage làm phụ thuộc nền. Local marker dùng migration bổ sung tại `.local/supabase/migrations` do script tạo. Test SQL dùng shim riêng.

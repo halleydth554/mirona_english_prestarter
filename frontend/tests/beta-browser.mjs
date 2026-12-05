@@ -28,6 +28,8 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     if(teacher) sessionStorage.setItem(key,JSON.stringify({access_token:'e30.'+payload+'.fixture',refresh_token:'browser-fixture',expires_at:Math.floor(Date.now()/1000)+3600,user}));
     const worlds=['Alphabet Island','Number Express','Little Artist Studio'].map((title,i)=>({lesson_id:'lesson-'+i,
       version_id:'version-'+i, version:1, lesson_slug:title.toLowerCase().replaceAll(' ','-'),title,summary:['Letters A–Z','Count and order','Explore five colors'][i],lesson_number:i+1}));
+    worlds[0].cover_bucket='mirona-approved-v2';
+    worlds[0].cover_key='covers/fixture.png';
     let drafts={};
     let classRequests=0;
     const recoverEmptyClassList=location.search.includes('verify-empty-classes');
@@ -49,6 +51,7 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
           return json([{id,title:'Fixture class'}]);
         case 'mirona-auth':return json({ok:true});
         case 'public_student_worlds':return json(worlds);
+        case 'fixture.png':return new Response(Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP2sAAAAASUVORK5CYII='),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/png'}});
         case 'public_student_explore':return json([{id:'item-1',text:'Reviewed text'}]);
         case 'classes':return json([{id:'fixture-class',title:'Fixture class'}]);
         case 'beta_worlds':return json(worlds);
@@ -84,6 +87,7 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     await see('My Learning Worlds');
     await see('Hello, Fixture learner!');
     await see('Class: Fixture class');
+    await waitFor('document.querySelector(".beta-worlds .beta-cover img")?.src.startsWith("blob:")', 'approved public cover in Basic Practice');
     assert.equal(await value('document.querySelectorAll(".beta-worlds article").length'), 3);
     assert.ok(await value('!(/Alphabet Warm-up|Teacher review|Rewards/.test(document.body.innerText))'));
     await bounds(390);

@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "npm run dev:frontend",
     "dev:frontend": "vite --config frontend/vite.config.ts --mode beta",
+    "dev:release-preview": "vite --config frontend/vite.config.ts --mode release-preview",
     "dev:backend": "powershell -NoProfile -ExecutionPolicy Bypass -File backend/supabase/local/stack.ps1 -Action Start",
     "backend:status": "powershell -NoProfile -ExecutionPolicy Bypass -File backend/supabase/local/stack.ps1 -Action Status",
     "backend:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File backend/supabase/local/stack.ps1 -Action Stop",
