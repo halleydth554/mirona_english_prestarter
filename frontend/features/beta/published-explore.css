@@ -1,0 +1,10 @@
+.published-alphabet { display: grid; gap: 1rem; }
+.published-alphabet .alphabet-stage { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; scroll-margin-top: .75rem; }
+.published-alphabet .literacy-letter { color: #174438; font-size: clamp(2.2rem, 7vw, 5.25rem); font-weight: 800; }
+.published-alphabet .explore-vocabulary { width: min(12rem, 100%); aspect-ratio: 1; object-fit: contain; border-radius: .9rem; }
+.published-alphabet .letter-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: .45rem; margin: .7rem 0; }
+.published-alphabet .letter-choice { min-width: 44px; min-height: 46px; }
+.published-alphabet .explore-speed { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; }
+.published-alphabet .explore-speed select { width: auto; }
+.published-alphabet button[aria-pressed="true"] { background: #d7eddf; border-color: #26705b; }
+.published-alphabet .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .6rem 0; }

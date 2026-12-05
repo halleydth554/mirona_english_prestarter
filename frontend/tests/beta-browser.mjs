@@ -28,6 +28,11 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     if(teacher) sessionStorage.setItem(key,JSON.stringify({access_token:'e30.'+payload+'.fixture',refresh_token:'browser-fixture',expires_at:Math.floor(Date.now()/1000)+3600,user}));
     const worlds=['Alphabet Island','Number Express','Little Artist Studio'].map((title,i)=>({lesson_id:'lesson-'+i,
       version_id:'version-'+i, version:1, lesson_slug:title.toLowerCase().replaceAll(' ','-'),title,summary:['Letters A–Z','Count and order','Explore five colors'][i],lesson_number:i+1}));
+    const spoken=(text)=>({id:text,text,locale:'en-US',kind:'word',contentVersion:1});
+    const numberExplore={schema:'mirona-explore-1',kind:'numbers',content:{
+      cards:Array.from({length:20},(_,i)=>({id:'number-'+i,n:i+1,word:'Number '+(i+1),audio:spoken('Number '+(i+1))})),
+      patterns:[{id:'pattern',question:spoken('What number is it?'),answer:spoken('It is eleven.'),number:11,visual:'Ticket'}],
+      additions:[[7,7]],additionAudio:[spoken('Seven plus seven equals fourteen.')]}};
     worlds[0].cover_bucket='mirona-approved-v2';
     worlds[0].cover_key='covers/fixture.png';
     let drafts={};
@@ -52,7 +57,8 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
         case 'mirona-auth':return json({ok:true});
         case 'public_student_worlds':return json(worlds);
         case 'fixture.png':return new Response(Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP2sAAAAASUVORK5CYII='),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/png'}});
-        case 'public_student_explore':return json([{id:'item-1',text:'Reviewed text'}]);
+        case 'public_student_explore':return json([{id:'item-1',text:'Reviewed text',
+          ...(location.search.includes('published-explore') && args.p_version==='version-1' ? {explore:numberExplore} : {})}]);
         case 'classes':return json([{id:'fixture-class',title:'Fixture class'}]);
         case 'beta_worlds':return json(worlds);
         case 'beta_roster':return json(names);
@@ -112,6 +118,10 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     await click('Let’s Go');
     await see('Hello, Another learner!');
     assert.ok(await value('!localStorage.getItem("mirona-v2:basic-learner") && sessionStorage.getItem("mirona-v2:basic-learner")'));
+    await go(beta + '?ui-fixture=1&published-explore=1#student/lessons/number-express', 'Number Library');
+    await see('Addition Train');
+    await click('12', '.number-picker button');
+    await waitFor('document.querySelector(".number-ticket strong")?.textContent === "Number 12"', 'public number controls');
     await rpc('Page.navigate', { url: fixture + '#activate/invalid-ui-fixture' });
     await see('Set up this device');
     assert.equal(await value('location.hash'), '');

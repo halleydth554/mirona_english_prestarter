@@ -7,7 +7,7 @@
 ```text
 frontend/                    Vite, entry Student/Staff, nội dung, audio, engine, lab và kiểm thử
 backend/supabase/
-  migrations/                001–013 theo thứ tự timestamp
+  migrations/                001–014 theo thứ tự timestamp
   functions/                 mirona-auth và mirona-video
   local/                     bootstrap, dữ liệu tổng hợp, import review và OAuth Drive
   tests/                     PostgreSQL, Edge, HTTP và trình duyệt
@@ -106,7 +106,7 @@ Pages build có `index.html`, `management.html`, `auth.html`, asset và giấy p
 | Ghép thiết bị do phụ huynh tự quản lý | Chưa có màn hình tự cấp link. Phụ huynh có thể mở link do staff cấp. |
 | Teacher, Admin và Student Results | Cổng staff, roster, quyền theo lớp, MFA, báo cáo và quản lý lớp theo grant trên local và hosted. |
 | Assignment Builder, Question Bank CMS | Builder lớp có bản nháp và lịch sử. CMS và Assignment Lab có công cụ phát triển/fixture, cùng các RPC nội dung có quyền. Phát hành cloud tiếp tục theo cổng kiểm tra backend hiện có. |
-| Bài 1–5, Mixed Review, tutorial, audio, session và Rewards | Giữ bài, ảnh, engine dùng chung và lab phát triển. Bản review Bài 1–5 và challenge chấm điểm đã được nối trong local. Các nội dung review, fixture và lab ở ngoài bundle công khai. |
+| Bài 1–5, Mixed Review, tutorial, audio, session và Rewards | Explore tương tác lấy nội dung và ảnh đã duyệt theo phiên bản từ Supabase. Bản review và challenge chấm điểm chạy trong local. Các nội dung review, fixture và lab ở ngoài bundle công khai. |
 | Assessment | Giữ assessment RPC và kết quả local có server chấm. Official scoring tiếp tục theo cổng nghiệm thu hiện hành. |
 | Video và Google Drive | Giữ recording, resumable upload, consent, review và xóa. Backend đã kiểm tra mốc trước OAuth. Nghiệm thu Drive cần kết nối tài khoản được cấp quyền. |
 

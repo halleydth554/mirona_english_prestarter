@@ -7,13 +7,15 @@ import { cue } from '../../domain/audio';
 import { browserAudio } from '../../services/audio';
 import { useSchoolData } from './workspace-data';
 import type { SchoolWorld, SchoolWorkspaceProps } from './workspace-data';
+import type { ExploreLayout } from './PublishedExplore';
 
 type StudentHome = { class_name: string | null; worlds: SchoolWorld[]; assignments_enabled: boolean };
-type Reading = { id: string; text: string; example?: string };
+type Reading = { id: string; text: string; example?: string; explore?: ExploreLayout };
 const study = { speed: 'normal' as const, effects: true };
 const LocalReview = import.meta.env.DEV && import.meta.env.MODE !== 'release-preview'
   ? lazy(() => import('./LocalReview')) : undefined;
 const StudentVideo = lazy(() => import('../video/StudentVideo'));
+const PublishedExplore = lazy(() => import('./PublishedExplore'));
 
 export type BasicLearner = { id: string; name: string; group: { id: string; title: string }; expiresAt: number; lessonSlug?: string };
 
@@ -76,6 +78,7 @@ export default function StudentWorkspace({ access, logout, online, saveLesson }:
     rpc(access.connection).rpc('beta_explore', { p_org: org, p_version: world?.version_id }).abortSignal(signal) :
     publicContent(connection, access.learner.group.id, world?.version_id, signal));
   const openedLesson = items.data?.length ? world?.lesson_slug : undefined;
+  const exploreLayout = items.data?.[0]?.explore;
   const resume = access.kind === 'basic' && home.data?.worlds.find(row => row.lesson_slug === access.learner.lessonSlug);
   useEffect(() => {
     if (openedLesson) saveLesson?.(openedLesson);
@@ -102,7 +105,10 @@ export default function StudentWorkspace({ access, logout, online, saveLesson }:
         {localReview ? <Suspense fallback={<p role="status">Opening Explore…</p>}>
           <LocalReview mode="explore" world={world} audio={audio} />
         </Suspense> : items.error ? <p role="alert">This lesson could not be opened.</p> :
-          !items.data ? <p role="status">Opening the lesson…</p> : <ul className="beta-reading">{items.data.map(item =>
+          !items.data ? <p role="status">Opening the lesson…</p> :
+            connection && exploreLayout?.schema === 'mirona-explore-1' ? <Suspense fallback={<p role="status">Opening Explore…</p>}>
+              <PublishedExplore key={world.version_id} layout={exploreLayout} connection={connection} audio={audio} />
+            </Suspense> : <ul className="beta-reading">{items.data.map(item =>
             <li key={item.id}><strong>{item.text}</strong>{item.example && <p>{item.example}</p>}
               <AudioControl cue={cue(item.id, item.text)} audio={audio} preferences={study} /></li>)}</ul>}
         {access.kind === 'trusted' && (localReview ? <Suspense fallback={<p role="status">Opening challenges…</p>}>
