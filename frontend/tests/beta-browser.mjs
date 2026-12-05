@@ -38,6 +38,8 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     worlds[0].cover_key='covers/fixture.png';
     let drafts={};
     let pendingQuestion;
+    let approvedQuestion;
+    let curriculumStatus='archived';
     let classRequests=0;
     const recoverEmptyClassList=location.search.includes('verify-empty-classes');
     let names=Array.from({length:7},(_,i)=>({id:'learner-'+i,display_name:'Fixture learner '+(i+1),student_code:'UI-0'+(i+1),status:'active'}));
@@ -64,14 +66,18 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
         case 'classes':return json([{id:'fixture-class',title:'Fixture class'}]);
         case 'teachers':return json([{id,profiles:{display_name:'Fixture teacher',status:'active'}}]);
         case 'account_connection_profiles':return json([{profile_id:id,display_name:'Unconnected fixture profile',roster_code:null}]);
-        case 'lesson_versions':return json([{id,version:1,title:'Fixture curriculum entry',summary:'A reviewed lesson',status:'published'}]);
-        case 'question_versions':return json(url.searchParams.has('payload->>targetVersion') ? (pendingQuestion ? [pendingQuestion] : []) :
+        case 'lesson_versions':return json([{id,version:1,title:'Fixture curriculum entry',summary:'A reviewed lesson',status:curriculumStatus,
+          lesson:{live_version_id:curriculumStatus==='published'?id:null}}]);
+        case 'lesson_republish_status':return json(curriculumStatus==='archived' ? [{version_id:id,republish_status:'available'}] : []);
+        case 'release_lesson':if(args.p_action==='republish')curriculumStatus='published';return json(null);
+        case 'question_versions':return json(url.searchParams.has('payload->>targetVersion') ?
+          [url.searchParams.get('status')==='eq.published' ? approvedQuestion : pendingQuestion].filter(Boolean) :
           [{id,registry_key:'matching-pairs',skill_key:'letters',difficulty:'starter',version:1,status:'draft'}]);
         case 'submit_assignment_question':
           pendingQuestion={id,payload:{prompt:args.p_prompt,correctOption:String(args.p_correct),
             options:args.p_options.map((label,i)=>({id:String(i+1),label}))}};
           return json(id);
-        case 'publish_assignment_question':pendingQuestion=undefined;return json(null);
+        case 'publish_assignment_question':approvedQuestion=pendingQuestion;pendingQuestion=undefined;return json(null);
         case 'beta_worlds':return json(worlds);
         case 'beta_roster':return json(names);
         case 'beta_rename_student':names=names.map(n=>n.id===args.p_student?{...n,display_name:args.p_name}:n);return json(null);
@@ -183,6 +189,10 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     await see('Fixture curriculum entry');
     await rpc('Page.reload');
     await see('Fixture curriculum entry');
+    await value('window.confirm = () => true');
+    await see('Republish lesson');
+    await click('Republish lesson');
+    await see('Archive lesson');
     await click('Question Bank');
     await see('matching pairs');
     await choose('.live-staff-content select', 'version-0');
@@ -196,6 +206,7 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     await value('window.confirm = () => true');
     await click('Approve question');
     await see('Teachers can now use it in assignment drafts.');
+    await see('Correct answer: Book');
     await go(beta + 'management.html?ui-fixture=1&admin-fixture=1#/admin/bank-editor', 'Assignment questions');
     await viewport(390, 920, true);
     await bounds(390);

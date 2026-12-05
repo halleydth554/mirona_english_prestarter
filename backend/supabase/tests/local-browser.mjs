@@ -171,7 +171,15 @@ try {
       await selectOption(teacher.call, teacher.value, '.beta-panel select', i);
       await teacher.wait('document.querySelector(".beta-panel fieldset[data-lesson]")?.dataset.lesson === ' +
         JSON.stringify(activeLesson), 'assignment configuration for the selected lesson');
-      if (!(await teacher.value('!!document.querySelector(".beta-panel input[type=number]")'))) await teacher.click('Add challenge');
+      if (!(await teacher.value('[...document.querySelectorAll("[data-lesson] > fieldset legend")].some(legend => legend.textContent.startsWith("Challenge "))'))) {
+        await teacher.click('Add challenge');
+        await teacher.wait('!!document.querySelector(".assignment-bank-picker, [data-lesson] input[type=number]")', 'challenge form visible');
+      }
+      if (await teacher.value('!!document.querySelector(".assignment-bank-picker") && '
+        + '!document.querySelector(".assignment-bank-picker input:checked")')) {
+        await teacher.wait('!!document.querySelector(".assignment-bank-picker input[type=checkbox]")', 'bank question visible');
+        await teacher.value('document.querySelector(".assignment-bank-picker input[type=checkbox]").click()');
+      }
       const revisionValue = 'Number(document.querySelector(".beta-panel details li")?.textContent.match(/Version ([0-9]+)/)?.[1] ?? 0)';
       if (i === 0) {
         await teacher.click('Preview as student');

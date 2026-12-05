@@ -7,6 +7,12 @@ import type { SchoolWorld } from './workspace-data';
 
 type School = { connection: Connection; org: string };
 type LessonVersion = { id: string; title: string; summary: string; version: number; status: string };
+type RepublishStatus = 'available' | 'active_version' | 'no_release_history' | 'permission_required';
+const republishReasons = {
+  active_version: 'Another version of this lesson is already published.',
+  no_release_history: 'This version has no recorded publication or archive event.',
+  permission_required: 'Your account needs permission to publish lessons.',
+};
 const pageSize = 40;
 const labels = (value: string) => value.replaceAll('_', ' ').replaceAll('-', ' ');
 
@@ -16,11 +22,16 @@ export function AssignmentQuestionBank({ connection, org }: School) {
   const [version, setVersion] = useState('');
   const [pending, setPending] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [approvedPage, setApprovedPage] = useState(0);
   const [message, setMessage] = useState('');
   const lessons = useSchoolData<SchoolWorld[]>(org, async signal => rpc(connection).rpc('beta_worlds', { p_org: org }).abortSignal(signal));
   const review = useSchoolData<ReviewQuestion[]>(version ? `${org}:${version}:${revision}` : '', async signal => connection.client.schema('mirona_v2')
     .from('question_versions').select('id,payload').eq('org_id', org).eq('status', 'in_review').eq('registry_key', 'choice')
     .eq('payload->>targetVersion', version).order('id').limit(pageSize).abortSignal(signal));
+  const approved = useSchoolData<ReviewQuestion[]>(version ? `${org}:${version}:${revision}:${approvedPage}` : '',
+    async signal => connection.client.schema('mirona_v2').from('question_versions').select('id,payload')
+      .eq('org_id', org).eq('status', 'published').eq('registry_key', 'choice').eq('payload->>targetVersion', version)
+      .order('id').range(approvedPage * pageSize, (approvedPage + 1) * pageSize - 1).abortSignal(signal));
 
   async function save(event: FormEvent<HTMLFormElement> | undefined, id?: string) {
     event?.preventDefault();
@@ -48,7 +59,7 @@ export function AssignmentQuestionBank({ connection, org }: School) {
 
   return <>
     <section className="beta-panel"><h3>Assignment questions</h3>
-      <label>Published lesson<select value={version} onChange={event => { setVersion(event.target.value); setMessage(''); }} disabled={pending || !lessons.data?.length}>
+      <label>Published lesson<select value={version} onChange={event => { setVersion(event.target.value); setApprovedPage(0); setMessage(''); }} disabled={pending || !lessons.data?.length}>
         <option value="">{lessons.data?.length === 0 ? 'No reviewed lessons' : 'Choose a lesson'}</option>
         {lessons.data?.map(lesson => <option key={lesson.version_id} value={lesson.version_id}>{lesson.title} · v{lesson.version}</option>)}
       </select></label>
@@ -71,6 +82,14 @@ export function AssignmentQuestionBank({ connection, org }: School) {
             <button type="button" disabled={pending} onClick={() => void save(undefined, question.id)}>Approve question</button>
           </li>)}
         </ul> : <p>No questions awaiting review for this lesson.</p>}
+      <h3>Approved questions for this version</h3>
+      {approved.error ? <p role="alert">Could not load approved questions. <button onClick={approved.reload}>Try again</button></p> :
+        !approved.data ? <p role="status">Loading approved questions…</p> : approved.data.length ?
+          <ul className="beta-reading">{approved.data.map(question => <li key={question.id}>
+            <strong>{question.payload.prompt}</strong>
+            <p>Correct answer: {question.payload.options.find(option => option.id === question.payload.correctOption)?.label}</p>
+          </li>)}</ul> : <p>No approved questions on this page.</p>}
+      <PageControls page={approvedPage} count={approved.data?.length} onPage={setApprovedPage} />
       </>}
       {message && <p role="status">{message}</p>}
     </section>
@@ -88,25 +107,35 @@ function PageControls({ page, count, onPage }: { page: number; count?: number; o
 export function AdminCatalog({ connection, org }: School) {
   const [page, setPage] = useState(0);
   const lessons = useSchoolData<LessonVersion[]>(`${org}:${page}`, async signal => connection.client.schema('mirona_v2')
-    .from('lesson_versions').select('id,title,summary,version,status').eq('org_id', org).order('title').order('version', { ascending: false })
+    .from('lesson_versions').select('id,title,summary,version,status')
+    .eq('org_id', org).order('title').order('version', { ascending: false })
     .order('id').range(page * pageSize, (page + 1) * pageSize - 1).abortSignal(signal));
+  const archived = lessons.data?.filter(row => row.status === 'archived').map(row => row.id) ?? [];
+  const eligibility = useSchoolData<{ version_id: string; republish_status: RepublishStatus }[]>(archived.join(':'), async signal =>
+    rpc(connection).rpc('lesson_republish_status', { p_org: org, p_versions: archived }).abortSignal(signal));
+  const statuses = new Map(eligibility.data?.map(row => [row.version_id, row.republish_status]));
   return <section className="beta-panel">
     {lessons.error ? <p role="alert">Curriculum could not be loaded. <button onClick={lessons.reload}>Try again</button></p> :
       !lessons.data ? <p role="status">Loading curriculum…</p> : lessons.data.length ?
-        <ul className="beta-reading">{lessons.data.map(row => <LessonRow key={row.id + row.status} row={row} org={org} connection={connection} refresh={lessons.reload} />)}</ul> :
+        <ul className="beta-reading">{lessons.data.map(row => <LessonRow key={row.id + row.status} row={row} org={org}
+          republishStatus={statuses.get(row.id)} connection={connection} refresh={lessons.reload} />)}</ul> :
         <p>No lesson versions are visible to this account.</p>}
+    {eligibility.error && <p role="alert">Could not check whether archived lessons can be republished. <button onClick={eligibility.reload}>Try again</button></p>}
     <PageControls page={page} count={lessons.data?.length} onPage={setPage} />
   </section>;
 }
 
-function LessonRow({ row, connection, org, refresh }: School & { row: LessonVersion; refresh: () => void }) {
+function LessonRow({ row, connection, org, refresh, republishStatus }: School & {
+  row: LessonVersion; refresh: () => void; republishStatus?: RepublishStatus;
+}) {
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState('');
   const scope = { p_org: org, p_version: row.id };
-  async function change(action: 'edit' | 'submit' | 'return' | 'publish' | 'archive', event?: FormEvent<HTMLFormElement>) {
+  async function change(action: 'edit' | 'submit' | 'return' | 'publish' | 'archive' | 'republish', event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault();
     const form = event ? new FormData(event.currentTarget) : undefined;
     if (action === 'publish' && !window.confirm('Publish this version to the school catalog?')) return;
+    if (action === 'republish' && !window.confirm('Restore this archived version to the school catalog?')) return;
     if (action === 'archive' && !window.confirm('Remove this published version from the school catalog?')) return;
     setPending(true); setFailure('');
     try {
@@ -115,7 +144,10 @@ function LessonRow({ row, connection, org, refresh }: School & { row: LessonVers
       }) : rpc(connection).rpc('release_lesson', { ...scope, p_action: action }));
       if (!result.error) { refresh(); return; }
       setFailure(result.error.code === '42501' ? 'This action requires a curriculum permission.' :
-        action === 'publish' && result.error.code === '22023' ? 'Check the lesson review, placement and approved assets before publishing.' :
+        (action === 'publish' || action === 'republish') && result.error.message === 'Review required before publishing' ?
+          'Check the lesson review, placement and approved assets before publishing.' :
+        action === 'republish' && result.error.message === 'Another version is active' ? republishReasons.active_version :
+        action === 'republish' && result.error.message === 'No release history for this version' ? republishReasons.no_release_history :
         'The lesson version could not be updated. Check its current status.');
     } catch { setFailure('The lesson version could not be updated. Try again.'); }
     finally { setPending(false); }
@@ -133,7 +165,10 @@ function LessonRow({ row, connection, org, refresh }: School & { row: LessonVers
       {row.status === 'in_review' && <><button disabled={pending} onClick={() => void change('return')}>Return to draft</button>
         <button disabled={pending} onClick={() => void change('publish')}>Publish lesson</button></>}
       {row.status === 'published' && <button disabled={pending} onClick={() => void change('archive')}>Archive lesson</button>}
+      {row.status === 'archived' && republishStatus === 'available' &&
+        <button disabled={pending} onClick={() => void change('republish')}>Republish lesson</button>}
     </div>
+    {row.status === 'archived' && republishStatus && republishStatus !== 'available' && <small>{republishReasons[republishStatus]}</small>}
     {failure && <p role="alert">{failure}</p>}
   </li>;
 }

@@ -7,7 +7,7 @@
 ```text
 frontend/                    Vite, entry Student/Staff, nội dung, audio, engine, lab và kiểm thử
 backend/supabase/
-  migrations/                001–015 theo thứ tự timestamp
+  migrations/                001–020 theo thứ tự timestamp
   functions/                 mirona-auth và mirona-video
   local/                     bootstrap, dữ liệu tổng hợp, import review và OAuth Drive
   tests/                     PostgreSQL, Edge, HTTP và trình duyệt
@@ -105,7 +105,7 @@ Pages build có `index.html`, `management.html`, `auth.html`, asset và giấy p
 | Trusted Device, Remember Me, 120 ngày, nhiều thiết bị | Backend kiểm tra hạn, thu hồi và ghi danh. Mỗi thiết bị dùng link riêng nhưng cùng UUID học viên. |
 | Ghép thiết bị do phụ huynh tự quản lý | Chưa có màn hình tự cấp link. Phụ huynh có thể mở link do staff cấp. |
 | Teacher, Admin và Student Results | Dùng `auth.html#teacher` hoặc `auth.html#admin` để kiểm tra cùng cổng staff trên local và Pages. Admin có lớp, học viên, giáo viên, giáo trình, danh mục câu hỏi và media, cùng nhật ký theo quyền. Teacher xem lớp được phân công, soạn bài và xuất báo cáo. Các màn quản trị mô phỏng vẫn mở từ `management.html` trong chế độ dev. |
-| Assignment Builder, Question Bank CMS | Admin dùng Question Bank để gửi duyệt và phê duyệt câu trắc nghiệm cho phiên bản bài đã phát hành. Teacher chọn Multiple choice trong Assignment Builder và lưu bản nháp. Phát hành bài chấm điểm tiếp tục theo cổng nghiệm thu backend hiện có. |
+| Assignment Builder, Question Bank CMS | Admin duyệt câu trắc nghiệm theo phiên bản bài đã phát hành. Teacher chọn câu từ Question Bank, xem trước và lưu bản nháp trên local và hosted. Luồng giao bài, làm bài bằng Trusted Device và xem điểm hiện chạy trên local. Hosted dùng cổng nghiệm thu riêng cho bài chấm điểm. |
 | Bài 1–5, Mixed Review, tutorial, audio, session và Rewards | Explore tương tác lấy nội dung và ảnh đã duyệt theo phiên bản từ Supabase. Bản review và challenge chấm điểm chạy trong local. Các nội dung review, fixture và lab ở ngoài bundle công khai. |
 | Assessment | Giữ assessment RPC và kết quả local có server chấm. Official scoring tiếp tục theo cổng nghiệm thu hiện hành. |
 | Video và Google Drive | Giữ recording, resumable upload, consent, review và xóa. Backend đã kiểm tra mốc trước OAuth. Nghiệm thu Drive cần kết nối tài khoản được cấp quyền. |

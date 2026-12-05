@@ -7,13 +7,15 @@ import { GuardianConsent, VideoAdmin, VideoAssignmentEditor, VideoResults } from
 import { useSchoolData } from './workspace-data';
 import type { SchoolWorld, SchoolWorkspaceProps } from './workspace-data';
 import { AdminCatalog, AdminRecords, AssignmentQuestionBank } from './AdminWorkspace';
+import { AssignmentQuestionPicker, SelectedQuestionPreview } from './AssignmentQuestionPicker';
 import './staff-workspace.css';
 
 type StaffClass = { id: string; title: string; public_student_login: boolean };
 type Learner = { id: string; display_name: string; student_code: string | null; status: string; enrollment_id: string; login_name: string | null };
-type Challenge = { exercise: string; count: number };
+type Challenge = { exercise: string; count: number; question_ids?: string[] };
+type PreviewQuestion = { id: string; prompt: string; options: { id: string; label: string }[] };
 type Version = { revision: number; published: boolean; lesson_version_id: string; challenges: Challenge[] };
-type Teaching = { available: Record<string, number>; can_publish: boolean; versions: Version[] };
+type Teaching = { available: Record<string, number>; can_publish: boolean; can_select_questions?: boolean; versions: Version[] };
 type Result = { session_id: string; display_name: string; lesson: string; started_at: string; completed_at: string | null;
   attempts: number; first_correct: number; assignment_revision?: number; challenge?: number; retries?: number };
 const exerciseName = (value: string) => value === 'choice' ? 'Multiple choice' : value.replaceAll('-', ' ').replace(/^./, letter => letter.toUpperCase());
@@ -426,15 +428,19 @@ function DeviceSettings({ org, enrollment, connection }: { org: string; enrollme
 }
 
 function AssignmentEditor({ connection, org, group, world }: { connection: Connection; org: string; group: string; world: SchoolWorld }) {
+  const [saved, setSaved] = useState('');
   const data = useSchoolData<Teaching>(group + world.version_id, async () =>
     rpc(connection).rpc('beta_assignment_editor', { p_org: org, p_class: group, p_version: world.version_id }));
-  return data.error ? <p role="alert">Assignment configuration is unavailable.</p> : !data.data ?
+  return <>{saved && <p role="status">{saved}</p>}{data.error ? <p role="alert">Assignment configuration is unavailable.</p> : !data.data ?
     <p role="status">Opening assignment configuration…</p> :
-    <AssignmentForm data={data.data} connection={connection} org={org} group={group} world={world} reload={data.reload} />;
+    <AssignmentForm data={data.data} connection={connection} org={org} group={group} world={world} onSave={(revision, publish) => {
+      setSaved(publish ? `Version ${revision} published to this class.` : `Version ${revision} saved as a draft.`);
+      data.reload();
+    }} />}</>;
 }
 
-function AssignmentForm({ data, connection, org, group, world, reload }: {
-  data: Teaching; connection: Connection; org: string; group: string; world: SchoolWorld; reload: () => void;
+function AssignmentForm({ data, connection, org, group, world, onSave }: {
+  data: Teaching; connection: Connection; org: string; group: string; world: SchoolWorld; onSave: (revision: number, publish: boolean) => void;
 }) {
   const latest = data.versions[0];
   const compatible = latest?.lesson_version_id === world.version_id;
@@ -442,38 +448,65 @@ function AssignmentForm({ data, connection, org, group, world, reload }: {
   const [message, setMessage] = useState('');
   const [preview, setPreview] = useState(false);
   const [pending, setPending] = useState(false);
-  const types = Object.keys(data.available);
-  const valid = rows.length > 0 && rows.every(row => Number.isInteger(row.count) && row.count > 0 && row.count <= 100 && row.count <= (data.available[row.exercise] ?? 0));
+  const localPreview = import.meta.env.DEV && connection.environment.environment === 'local';
+  const manualBank = data.can_select_questions === true;
+  const types = Object.keys(data.available).filter(exercise => !manualBank || localPreview || exercise === 'choice');
+  const valid = rows.length > 0 && rows.every(row => Number.isInteger(row.count) && row.count > 0 && row.count <= 100 &&
+    row.count <= (data.available[row.exercise] ?? 0) && (!row.question_ids || row.question_ids.length === row.count));
+  const previewCount = Math.max(0, ...rows.filter(row => row.exercise === 'choice' && !row.question_ids).map(row => row.count));
+  const sampleCount = localPreview && preview && valid ? previewCount : 0;
+  const sample = useSchoolData<PreviewQuestion[]>(sampleCount ? String(sampleCount) : '', async signal => rpc(connection)
+    .rpc('preview_assignment_questions', { p_org: org, p_class: group, p_version: world.version_id, p_count: sampleCount }).abortSignal(signal));
   const update = (index: number, patch: Partial<Challenge>) => setRows(rows.map((row, i) => i === index ? { ...row, ...patch } : row));
+  const chooseQuestions = (index: number, ids: string[]) => update(index, { question_ids: ids, count: ids.length });
   async function save(publish: boolean) {
     setPending(true); setMessage('');
     try {
       const reply = await rpc(connection).rpc('beta_save_assignment', { p_org: org, p_class: group, p_version: world.version_id,
         p_expected: latest?.revision ?? 0, p_challenges: rows, p_publish: publish });
       if (reply.error) setMessage('Changes could not be saved. Reload the configuration and check availability.');
-      else reload();
+      else onSave(reply.data, publish);
     } catch { setMessage('Could not reach the assignment service. Try again.'); }
     finally { setPending(false); }
   }
   return <><fieldset data-lesson={world.lesson_id} disabled={pending}>
+    {manualBank && <fieldset className="assignment-sources"><legend>Question source</legend>
+      <label className="beta-remember"><input type="radio" name="question-source" checked readOnly />Choose from Question Bank</label>
+      <label className="beta-remember"><input type="radio" name="question-source" disabled />Create my own questions (planned)</label>
+    </fieldset>}
     {rows.map((row, index) => <fieldset key={index}><legend>Challenge {index + 1}</legend>
-      <label>Exercise<select value={row.exercise} onChange={event => update(index, { exercise: event.target.value })}>
+      <label>Exercise<select value={row.exercise} onChange={event => update(index, row.question_ids ?
+        { exercise: event.target.value, count: 0, question_ids: [] } : { exercise: event.target.value })}>
         {[...new Set([row.exercise, ...types])].map(type => <option key={type} value={type}>{exerciseName(type)}</option>)}</select></label>
-      <label>Questions<input type="number" min={1} max={100} value={row.count || ''} onChange={event => update(index, { count: Number(event.target.value) })} /></label>
-      <p>{data.available[row.exercise] ?? 0} eligible questions</p>
+      {row.question_ids ? <AssignmentQuestionPicker key={row.exercise} connection={connection} org={org} group={group}
+        version={world.version_id} exercise={row.exercise} selected={row.question_ids} onSelect={ids => chooseQuestions(index, ids)} /> : <>
+        <label>Questions<input type="number" min={1} max={100} value={row.count || ''} onChange={event => update(index, { count: Number(event.target.value) })} /></label>
+        <p>{data.available[row.exercise] ?? 0} eligible questions</p>
+        {manualBank && <button type="button" onClick={() => chooseQuestions(index, [])}>Choose specific questions</button>}
+      </>}
       <div className="beta-tools"><button type="button" onClick={() => setRows(rows.filter((_, i) => i !== index))}>Remove</button>
         <button type="button" disabled={rows.length >= 32} onClick={() => setRows([...rows.slice(0, index + 1), { ...row }, ...rows.slice(index + 1)])}>Duplicate</button>
         <button type="button" disabled={index === 0} onClick={() => setRows([...rows.slice(0, index - 1), row, rows[index - 1]!, ...rows.slice(index + 1)])}>Move up</button></div>
     </fieldset>)}
     <div className="beta-tools">
-      <button type="button" disabled={!types.length || rows.length >= 32} onClick={() => setRows([...rows, { exercise: types[0]!, count: 1 }])}>Add challenge</button>
+      <button type="button" disabled={!types.length || rows.length >= 32} onClick={() =>
+        setRows([...rows, manualBank ? { exercise: types[0]!, count: 0, question_ids: [] } : { exercise: types[0]!, count: 1 }])}>Add challenge</button>
       <button type="button" onClick={() => setPreview(!preview)}>Preview as student</button>
       <button type="button" disabled={!valid} onClick={() => void save(false)}>Save Draft</button>
       <button type="button" disabled={!valid || !data.can_publish} onClick={() => void save(true)}>Publish Changes</button>
     </div>
   </fieldset>{!types.length && <p>Ask an administrator to approve a question for this lesson in Question Bank. Then reopen this assignment to build a draft.</p>}
     {!data.can_publish && <p>Scored assignments are awaiting school release.</p>}{message && <p role="alert">{message}</p>}
-    {preview && <ol>{rows.map((row, i) => <li key={i}>{exerciseName(row.exercise)} · {row.count} questions</li>)}</ol>}
+    {preview && <section className="beta-panel"><h3>Assignment preview</h3>
+      <ol>{rows.map((row, i) => <li key={i}>{exerciseName(row.exercise)} · {row.count} {row.count === 1 ? 'question' : 'questions'}
+        {row.question_ids && <SelectedQuestionPreview connection={connection} org={org} group={group} version={world.version_id}
+          exercise={row.exercise} selected={row.question_ids} />}
+      </li>)}</ol>
+      {sampleCount > 0 && (sample.error ? <p role="alert">Could not load the question preview. <button onClick={sample.reload}>Try again</button></p> :
+        !sample.data ? <p role="status">Loading sample questions…</p> : <ol>{sample.data.map(question => <li key={question.id}>
+          <strong>{question.prompt}</strong><ul>{question.options.map(option => <li key={option.id}>{option.label}</li>)}</ul>
+        </li>)}</ol>)}
+    </section>}
     <details><summary>Assignment history</summary><ul>{data.versions.map(row => <li key={row.revision}>
       Version {row.revision} · {row.published ? 'Published' : 'Draft'}
       {row.lesson_version_id === world.version_id && <button type="button" onClick={() => setRows(row.challenges)}>Use this configuration</button>}

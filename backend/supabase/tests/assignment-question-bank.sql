@@ -17,7 +17,7 @@ insert into user_roles(org_id,profile_id,role) values(id(1),id(21),'teacher');
 insert into profiles(org_id,id,display_name,auth_subject,admin_enabled) values(id(1),id(23),'Reviewer',id(13),true);
 insert into user_roles(org_id,profile_id,role) values(id(1),id(23),'admin');
 insert into staff_permissions(org_id,profile_id,permission,granted_by)
-  select id(1),id(23),permission,id(23) from unnest(array['content:edit','content:review','content:publish']) permission;
+  select id(1),id(23),permission,id(23) from unnest(array['content:read','content:edit','content:review','content:publish']) permission;
 insert into teachers values(id(1),id(21));
 insert into classes(org_id,id,title,code) values(id(1),id(31),'In scope','IN'),(id(1),id(32),'Other class','OTHER');
 insert into teacher_class_assignments(org_id,teacher_id,class_id,started_at) values(id(1),id(21),id(31),now());
@@ -28,7 +28,15 @@ insert into lessons(org_id,id) values(id(1),id(43)),(id(1),id(44));
 insert into lesson_placements values(id(1),id(42),'alphabet-island',id(43),1),(id(1),id(42),'number-express',id(44),2);
 insert into lesson_versions(org_id,id,lesson_id,version,status,title,summary,created_by) values
   (id(1),id(45),id(43),1,'published','Test published','Summary',id(21)),(id(1),id(46),id(44),1,'draft','Test draft','Summary',id(21));
+insert into lesson_versions(org_id,id,lesson_id,version,status,title,summary,created_by)
+  values(id(1),id(47),id(43),2,'archived','Never released','Summary',id(21)),
+    (id(1),id(48),id(43),3,'archived','Older release','Summary',id(21));
 update lessons set live_version_id=id(45) where id=id(43);
+insert into activities(org_id,lesson_version_id,activity_key,registry_key,display_order) values
+  (id(1),id(45),'explore','explore',1),(id(1),id(47),'explore','explore',1),(id(1),id(48),'explore','explore',1);
+-- Version 45 came from an older import without an initial publication event.
+insert into lesson_publications(org_id,lesson_version_id,action,actor_id)
+  values(id(1),id(48),'published',id(23));
 insert into beta_reviewed_lessons(org_id,version_id,lesson_number,approved_by,student_release) values
   (id(1),id(45),1,id(21),true),(id(1),id(46),2,id(21),false);
 set local role authenticated;
@@ -46,6 +54,28 @@ begin
     raise exception 'AAL1 admin added a question';
   exception when insufficient_privilege then null; end;
   perform set_config('request.jwt.claims', (current_setting('request.jwt.claims')::jsonb || '{"aal":"aal2"}'::jsonb)::text, true);
+  begin
+    perform mirona_api.release_lesson(id(1),id(48),'republish');
+    raise exception 'Restoring an archived lesson replaced the active version';
+  exception when invalid_parameter_value then null; end;
+  perform mirona_api.release_lesson(id(1),id(45),'archive');
+  if (select republish_status from mirona_api.lesson_republish_status(id(1),array[id(45)]) where version_id=id(45))
+    is distinct from 'available' then raise exception 'The archive event did not establish release history'; end if;
+  if (select republish_status from mirona_api.lesson_republish_status(id(1),array[id(47)]) where version_id=id(47))
+    is distinct from 'no_release_history' then raise exception 'Unverified archive shows an enabled republish action'; end if;
+  begin
+    perform mirona_api.release_lesson(id(1),id(47),'republish');
+    raise exception 'An archived version with no approval history was published';
+  exception when invalid_parameter_value then null; end;
+  perform assignment_bank_test.claim(13);
+  begin
+    perform mirona_api.release_lesson(id(1),id(45),'republish');
+    raise exception 'Admin without AAL2 restored a version';
+  exception when insufficient_privilege then null; end;
+  perform set_config('request.jwt.claims', (current_setting('request.jwt.claims')::jsonb || '{"aal":"aal2"}'::jsonb)::text, true);
+  perform mirona_api.release_lesson(id(1),id(45),'republish');
+  if not exists(select 1 from mirona_api.beta_worlds(id(1)) items where items @> jsonb_build_array(jsonb_build_object('version_id',id(45)))) then
+    raise exception 'Republished version is missing from the staff catalog'; end if;
   begin
     perform mirona_api.submit_assignment_question(id(1),id(45),'Prompt',array['One','Two','Three',' one '],1);
     raise exception 'Duplicate answer choices accepted';
@@ -66,13 +96,102 @@ begin
   if (mirona_api.beta_assignment_editor(id(1),id(31),id(45))->'available'->>'choice') is distinct from '1' then
     raise exception 'Approved question is not available to the teacher';
   end if;
-  if mirona_api.beta_save_assignment(id(1),id(31),id(45),0,'[{"exercise":"choice","count":1}]',false) <> 1 then
+  if (mirona_api.beta_assignment_editor(id(1),id(31),id(45))->>'can_select_questions') is distinct from 'true'
+    or (mirona_api.assignment_bank_questions(id(1),id(31),id(45),'choice')->0->>'id') is distinct from question::text then
+    raise exception 'The approved bank did not open in hosted draft mode'; end if;
+  if mirona_api.beta_save_assignment(id(1),id(31),id(45),0,jsonb_build_array(jsonb_build_object(
+    'exercise','choice','count',1,'question_ids',array[question])),false) <> 1 then
     raise exception 'Teacher cannot save a draft with an approved question';
   end if;
   begin
-    perform mirona_api.beta_save_assignment(id(1),id(31),id(45),1,'[{"exercise":"choice","count":1}]',true);
+    perform mirona_api.beta_save_assignment(id(1),id(31),id(45),1,jsonb_build_array(jsonb_build_object(
+      'exercise','choice','count',1,'question_ids',array[question])),true);
     raise exception 'Scored release gate was bypassed';
   exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+
+update environment set name='local';
+insert into auth.users(id,email) values(id(12),'learner@students.mirona.invalid');
+insert into auth.sessions(id,user_id,created_at) values(id(112),id(12),now()),(id(114),id(12),now());
+insert into profiles(org_id,id,display_name,auth_subject) values(id(1),id(22),'Learner',id(12));
+insert into user_roles(org_id,profile_id,role) values(id(1),id(22),'student');
+insert into students values(id(1),id(22));
+insert into enrollments(org_id,id,student_id,class_id,started_at) values(id(1),id(33),id(22),id(31),now());
+insert into student_devices(org_id,enrollment_id,student_id,class_id,digest,link_expires_at,consumed_at,session_id,session_expires_at)
+ values(id(1),id(33),id(22),id(31),sha256('authored-assignment'::bytea),now()+interval '1 hour',now(),id(112),now()+interval '1 day');
+
+set local role authenticated;
+do $$
+declare preview jsonb; state jsonb; session_id uuid; original uuid; extra uuid; challenges jsonb;
+begin
+  perform assignment_bank_test.claim(11);
+  if not (mirona_api.beta_assignment_editor(id(1),id(31),id(45))->>'can_publish')::boolean then
+    raise exception 'The local assignment cannot be published'; end if;
+  preview := mirona_api.preview_assignment_questions(id(1),id(31),id(45),1);
+  if (preview->0->>'prompt') is distinct from 'Prompt' or preview::text like '%correctOption%' then
+    raise exception 'Preview is missing the authored question or exposes the answer'; end if;
+  original := (preview->0->>'id')::uuid;
+  begin
+    perform mirona_api.preview_assignment_questions(id(1),id(32),id(45),1);
+    raise exception 'Teacher previewed an unassigned class';
+  exception when insufficient_privilege then null; end;
+  perform assignment_bank_test.claim(13);
+  perform set_config('request.jwt.claims', (current_setting('request.jwt.claims')::jsonb || '{"aal":"aal2"}'::jsonb)::text, true);
+  extra := mirona_api.submit_assignment_question(id(1),id(45),'Second prompt',array['One','Two','Three','Four'],1);
+  perform assignment_bank_test.claim(11);
+  if jsonb_array_length(mirona_api.assignment_bank_questions(id(1),id(31),id(45),'choice')) <> 1 then
+    raise exception 'Question bank shows unapproved questions'; end if;
+  perform assignment_bank_test.claim(13);
+  perform set_config('request.jwt.claims', (current_setting('request.jwt.claims')::jsonb || '{"aal":"aal2"}'::jsonb)::text, true);
+  perform mirona_api.publish_assignment_question(id(1),extra);
+  perform assignment_bank_test.claim(11);
+  preview := mirona_api.assignment_bank_questions(id(1),id(31),id(45),'choice',0,array[extra, original]);
+  if (preview->0->>'id') is distinct from extra::text or (preview->1->>'id') is distinct from original::text
+    or preview::text like '%correctOption%' then raise exception 'Selection preview order or data exposure'; end if;
+  begin
+    perform mirona_api.beta_save_assignment(id(1),id(31),id(45),1,jsonb_build_array(jsonb_build_object(
+      'exercise','choice','count',2,'question_ids',array[extra, id(99)])),true);
+    raise exception 'Unknown bank question was accepted';
+  exception when invalid_parameter_value then null; end;
+  begin
+    perform mirona_api.beta_save_assignment(id(1),id(31),id(45),1,jsonb_build_array(jsonb_build_object(
+      'exercise','choice','count',2,'question_ids',array[extra, extra])),true);
+    raise exception 'Duplicate bank question was accepted';
+  exception when invalid_parameter_value then null; end;
+  challenges := jsonb_build_array(jsonb_build_object('exercise','choice','count',2,'question_ids',array[extra,original]));
+  if mirona_api.beta_save_assignment(id(1),id(31),id(45),1,challenges,true) <> 2 then
+    raise exception 'Local publication did not create an assignment revision'; end if;
+  if (mirona_api.beta_assignment_editor(id(1),id(31),id(45))->'versions'->0->'challenges') is distinct from challenges then
+    raise exception 'Exact bank selection was not saved in the assignment history'; end if;
+
+  perform assignment_bank_test.claim(12);
+  perform set_config('request.jwt.claims', jsonb_set(current_setting('request.jwt.claims')::jsonb,'{session_id}',to_jsonb(id(114)))::text,true);
+  begin
+    perform mirona_api.local_assigned_challenges(id(1),id(43));
+    raise exception 'Unlinked device opened assigned practice';
+  exception when insufficient_privilege then null; end;
+  perform assignment_bank_test.claim(12);
+  if (mirona_api.local_assigned_challenges(id(1),id(43))->0->>'revision') is distinct from '2' then
+    raise exception 'Trusted student cannot see the new class assignment'; end if;
+  state := mirona_api.open_local_practice(id(1),id(43),2,1);
+  session_id := (state->>'session_id')::uuid;
+  if (state->'question'->>'prompt') is distinct from 'Second prompt' or state::text like '%correctOption%' then
+    raise exception 'Playback did not preserve the first selection or exposes the answer'; end if;
+  state := mirona_api.answer_local_practice(id(1),session_id,id(80),1,'2');
+  if (state->>'correct') is distinct from 'false' then raise exception 'Wrong choice received credit'; end if;
+  state := mirona_api.answer_local_practice(id(1),session_id,id(81),1,'1');
+  if (state->'question'->>'prompt') is distinct from 'Prompt' then raise exception 'Playback changed selection order'; end if;
+  state := mirona_api.answer_local_practice(id(1),session_id,id(82),2,'1');
+  if (state->>'completed') is distinct from 'true' or (state->>'first_correct') is distinct from '1'
+    or (state->>'attempts') is distinct from '3' then raise exception 'Score or retry count is incorrect'; end if;
+  perform assignment_bank_test.claim(11);
+  if (mirona_api.beta_results(id(1),id(31))->0->>'retries') is distinct from '1' then
+    raise exception 'Teacher results do not include the completed challenge'; end if;
+  perform assignment_bank_test.claim(13);
+  perform set_config('request.jwt.claims', (current_setting('request.jwt.claims')::jsonb || '{"aal":"aal2"}'::jsonb)::text, true);
+  perform mirona_api.release_lesson(id(1),id(45),'archive');
+  perform mirona_api.release_lesson(id(1),id(45),'republish');
 end $$;
 reset role;
 rollback;

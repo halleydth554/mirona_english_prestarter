@@ -29,11 +29,17 @@ begin
     if exists(select 1 from mirona_v2.lesson_versions where org_id=school and id=target_version)
       then raise exception 'This version already exists. Update the source version before importing again'; end if;
     update mirona_v2.lesson_versions set status='archived' where org_id=school and id=current_version;
+    if current_version is not null then
+      insert into mirona_v2.lesson_publications(org_id,lesson_version_id,action,actor_id)
+        values(school,current_version,'superseded',editor);
+    end if;
     insert into mirona_v2.lesson_versions(org_id,id,lesson_id,version,status,title,summary,created_by,payload)
       select school,target_version,target_lesson,coalesce(max(v.version),0)+1,'published',reviewed.entry->>'title',
         reviewed.entry->>'summary',editor,jsonb_build_object('scope','local-review','source',reviewed.entry->>'source')
       from mirona_v2.lesson_versions v where v.org_id=school and v.lesson_id=target_lesson;
     update mirona_v2.lessons set live_version_id=target_version where org_id=school and id=target_lesson;
+    insert into mirona_v2.lesson_publications(org_id,lesson_version_id,action,actor_id)
+      values(school,target_version,'published',editor);
     insert into mirona_v2.beta_reviewed_lessons(org_id,version_id,lesson_number,approved_by,student_release)
       values(school,target_version,lesson_number,editor,true);
     insert into mirona_v2.local_review_versions values(school,target_version,reviewed.entry->>'source');
