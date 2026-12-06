@@ -102,7 +102,10 @@ export default function StudentWorkspace({ access, logout, online, saveLesson }:
     {home.error ? <p role="alert">We could not load your learning worlds. <button onClick={home.reload}>Try again</button></p> :
       !home.data ? <p role="status">Opening your learning worlds…</p> :
       slug ? world ? <section className="beta-panel"><a href="#student">Back to My Learning Worlds</a>
-        <h2>{world.title}</h2><h3>Explore &amp; Learn</h3>
+        <h2>{world.title}</h2>
+        {access.kind === 'trusted' && <Suspense fallback={null}><StudentVideo key={world.lesson_id}
+          connection={access.connection} org={org} student={access.identity.profile_id} lesson={world.lesson_id} /></Suspense>}
+        <h3>Explore &amp; Learn</h3>
         {localReview ? <Suspense fallback={<p role="status">Opening Explore…</p>}>
           <LocalReview mode="explore" world={world} audio={audio} />
         </Suspense> : items.error ? <p role="alert">This lesson could not be opened.</p> :
@@ -118,8 +121,6 @@ export default function StudentWorkspace({ access, logout, online, saveLesson }:
           <Suspense fallback={<p role="status">Opening challenges…</p>}><AssignmentPractice key={world.version_id}
             world={world} org={org} connection={access.connection} /></Suspense> : <><h3>Assigned Practice Challenges</h3>
           <p>Practice challenges will open after school setup is complete.</p></>)}
-        {access.kind === 'trusted' && <Suspense fallback={null}><StudentVideo key={world.lesson_id}
-          connection={access.connection} org={org} student={access.identity.profile_id} lesson={world.lesson_id} /></Suspense>}
       </section> : <p role="status">This learning world is unavailable. <a href="#student">Back to My Learning Worlds</a></p> :
         <section><h2>My Learning Worlds</h2>
           {resume && <p><a className="auth-primary" href={'#student/lessons/' + resume.lesson_slug}>Continue {resume.title}</a></p>}

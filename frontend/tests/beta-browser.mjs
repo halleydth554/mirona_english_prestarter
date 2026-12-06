@@ -42,6 +42,9 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     let approvedQuestion;
     let curriculumStatus='archived';
     let videoPolicy, consent=false;
+    let videoPublished=false, videoSubmitted=false, readinessChecks=0;
+    const videoActivity={id,revision:1,published:true,title:'Say the words on video',instructions:'Say two words.',reference_url:null,
+      camera:false,upload:true,retakes:true,max_seconds:null,max_bytes:null,due_at:null};
     const practice={session_id:id,completed:false,answered:0,first_correct:0,attempts:0,total:2,question:{
       ordinal:1,prompt:'Choose the picture word',imageKey:'covers/fixture.png',visual:{kind:'asset',assetId:'synthetic',alt:'Fixture picture'},
       options:[{id:'a',label:'Van'},{id:'b',label:'Book'}]}};
@@ -68,6 +71,14 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
         case 'student_portal_session':return json({status:'active',expires_at:new Date(Date.now()+3600000).toISOString(),
           identity:{org_id:org,profile_id:id,display_name:'Trusted fixture learner',role:'student',status:'active'}});
         case 'beta_student_home':return json({class_name:'Fixture class',assignments_enabled:true,worlds});
+        case 'video_student_assignment':return json(learner ? {assignment:videoActivity,drive_ready:true,consent:true,notice:'Fixture notice',
+          submission:videoSubmitted ? {status:'submitted'} : null} : null);
+        case 'video_assignment_editor':return json(videoPublished?videoActivity:null);
+        case 'video_assignment_readiness':return json(++readinessChecks===1?'policy_required':'ready');
+        case 'video_save_assignment':videoPublished=args.p_publish;return json(1);
+        case 'begin':return json({id,offset:0,status:'uploading'});
+        case 'resume':return json({id,offset:0,status:'uploading'});
+        case 'chunk':videoSubmitted=true;return json({id,offset:init.body.size,status:'submitted'});
         case 'beta_explore':return json([{id:'item-1',text:'Reviewed text'}]);
         case 'local_assigned_challenges':return json([{revision:1,challenge:1,count:2,exercise:'look-and-choose',started:false,completed:false}]);
         case 'open_local_practice':return json(practice);
@@ -168,6 +179,16 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     assert.equal(await value('location.hash'), '');
     assert.equal(await value('document.querySelector(".student-entry button").disabled'), true);
     await go(beta + '?ui-fixture=1&trusted-fixture=1#student/lessons/alphabet-island', 'Start Challenge');
+    await see('Say the words on video');
+    await waitFor('!!document.querySelector(".video-panel input[type=file]")', 'video file picker');
+    await value(`(() => {
+      const field=document.querySelector(".video-panel input[type=file]");
+      const files=new DataTransfer();
+      files.items.add(new File([new Uint8Array([1,2,3])],"fixture.webm",{type:"video/webm"}));
+      field.files=files.files;field.dispatchEvent(new Event("change",{bubbles:true}));
+    })()`);
+    await click('Submit video');
+    await see('Your video was sent to your teacher.');
     await click('Start Challenge');
     await value('document.querySelector(".beta-assigned-practice section[aria-label]").querySelector("button").click()');
     await see('Choose the picture word');
@@ -238,6 +259,15 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     await waitFor('!!document.querySelector(".beta-panel .beta-panel .bank-question-details svg")', 'selected released bank preview');
     await click('Save Draft');
     await see('Version 1 saved as a draft.');
+    await click('Video Submission activity', 'summary');
+    await see('Ask an administrator to save the guardian consent policy');
+    assert.ok(await value('document.querySelector(".video-panel button[value=publish]").disabled'));
+    await fill('.video-panel input[name=title]', 'Say the words on video');
+    await fill('.video-panel textarea[name=instructions]', 'Say two words.');
+    await click('Check setup again');
+    await see('Video homework is ready to publish for this class.');
+    await click('Publish video assignment');
+    await see('Video assignment published.');
     await go(beta + 'auth.html?ui-fixture=1&admin-fixture=1#admin/teachers', 'Fixture teacher');
     await see('Connect an account');
     await click('Curriculum');

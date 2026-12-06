@@ -15,19 +15,31 @@ type Progress = { id: string; offset: number; status: VideoState };
 export default function StudentVideo(props: Props) {
   const lesson = useSchoolData<Assigned | null>(props.lesson, async signal =>
     rpc(props.connection).rpc('video_student_assignment', { p_org: props.org, p_lesson: props.lesson }).abortSignal(signal));
-  if (lesson.error || !lesson.data) return null;
+  if (lesson.error) return <section className="video-panel"><h3>Video homework</h3>
+    <p role="alert">Could not check for video homework. <button type="button" onClick={lesson.reload}>Try again</button></p>
+  </section>;
+  if (!lesson.data) return null;
+  const { assignment, consent, drive_ready: driveReady, submission } = lesson.data;
+  const submitted = submission?.status === 'submitted' || submission?.status === 'reviewed';
+  const method = assignment.camera && assignment.upload ? 'Record a video or choose a video file.' :
+    assignment.camera ? 'Record a video using your camera.' : 'Choose a video file from this device.';
   return <section className="video-panel">
-    <h3>{lesson.data.assignment.title}</h3>
-    <p className="video-notice">{lesson.data.assignment.instructions}</p>
-    {lesson.data.assignment.reference_url?.startsWith('https://') &&
-      <a href={lesson.data.assignment.reference_url} target="_blank" rel="noreferrer">Open example</a>}
+    <h3>Video homework</h3>
+    <h4>{assignment.title}</h4>
+    <p className="video-notice">{assignment.instructions}</p>
+    {assignment.reference_url?.startsWith('https://') &&
+      <a href={assignment.reference_url} target="_blank" rel="noreferrer">Open example</a>}
     <details><summary>Information for parents and guardians</summary><p className="video-notice">{lesson.data.notice}</p></details>
-    {lesson.data.assignment.due_at && <p>Due {new Date(lesson.data.assignment.due_at).toLocaleString()}</p>}
-    {lesson.data.submission && <p role="status">{videoStatus[lesson.data.submission.status]}</p>}
-    {lesson.data.submission?.feedback && <p className="video-notice">Teacher feedback · {lesson.data.submission.feedback}</p>}
-    {!lesson.data.consent || !lesson.data.drive_ready ? <p>Ask your parent or teacher to set up video homework.</p> :
-      ['submitted','reviewed','delete_pending'].includes(lesson.data.submission?.status ?? '') ? null :
-      <Capture key={lesson.data.assignment.id} {...props} assigned={lesson.data} refresh={lesson.reload} />}
+    {assignment.due_at && <p>Due {new Date(assignment.due_at).toLocaleString()}</p>}
+    {submission && <p role="status">{submitted ? 'Your video was sent to your teacher.' : videoStatus[submission.status]}</p>}
+    {submission?.feedback && <p className="video-notice">Teacher feedback · {submission.feedback}</p>}
+    {!submitted && submission?.status !== 'delete_pending' && (!consent ?
+      <p>Ask your parent or guardian to contact the school about video permission.</p> :
+      !driveReady ? <p>Ask your teacher to check the school video connection.</p> :
+      <>
+        <p>{method} Watch your preview, then press <strong>Submit video</strong>.</p>
+        <Capture key={assignment.id} {...props} assigned={lesson.data} refresh={lesson.reload} />
+      </>)}
   </section>;
 }
 
@@ -159,7 +171,7 @@ function Capture({ connection, org, student, lesson, assigned, refresh }: Props 
       setStatus(state.status);
       setProgress(state.offset / current.file.size);
       if (state.status === 'submitted') {
-        await discardVideoDraft(key);
+        await discardVideoDraft(key).catch(() => {});
         setDraft(undefined); refresh();
       } else {
         setMessage('Drive is checking the file. Keep this draft and check again shortly.');

@@ -54,6 +54,15 @@ do $$ begin
     has_function_privilege(current_user,'mirona_api.video_claim(uuid,uuid,uuid,text)','execute')
     then raise exception 'Exposed video storage or transport privileges'; end if;
 end $$;
+select claim(11,111);
+do $$ begin
+  if mirona_api.video_assignment_readiness(id(1),id(31)) <> 'policy_required' then
+    raise exception 'Missing video policy was not reported'; end if;
+  begin
+    perform mirona_api.video_assignment_readiness(id(1),id(32));
+    raise exception 'Teacher accessed video setup for another class';
+  exception when insufficient_privilege then null; end;
+end $$;
 select claim(14,114);
 do $$ begin
   begin perform mirona_api.video_set_policy(id(1),'1','Synthetic notice'); raise exception 'Admin without MFA';
@@ -71,6 +80,8 @@ end $$;
 select mirona_api.video_set_policy(id(1),'1','Synthetic notice');
 select claim(11,111);
 do $$ begin
+  if mirona_api.video_assignment_readiness(id(1),id(31)) <> 'drive_required' then
+    raise exception 'Unverified Drive was not reported'; end if;
   begin perform mirona_api.video_save_assignment(id(1),id(31),id(45),0,true,'Fixture','Instructions',null,true,true,true,null,null,null);
     raise exception 'Publishing before Drive verification'; exception when insufficient_privilege then null; end;
   begin perform mirona_api.video_save_assignment(id(1),id(32),id(45),0,false,'Fixture','Instructions',null,true,true,true,null,null,null);
@@ -84,6 +95,10 @@ select mirona_api.video_drive_ready(id(1));
 reset role;
 set local role authenticated;
 select claim(11,111);
+do $$ begin
+  if mirona_api.video_assignment_readiness(id(1),id(31)) <> 'ready' then
+    raise exception 'Verified Drive was not reported'; end if;
+end $$;
 select mirona_api.video_save_assignment(id(1),id(31),id(45),0,true,'Fixture','Instructions',null,true,true,true,10,1048576,null);
 select set_config('video_test.assignment',mirona_api.video_assignment_editor(id(1),id(31),id(45))->>'id',true) as assignment \gset
 select claim(12,112);

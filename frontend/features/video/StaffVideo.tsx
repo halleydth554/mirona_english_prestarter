@@ -8,6 +8,12 @@ import type { Submission, VideoAssignment } from './client';
 import './video.css';
 
 type Scope = { connection: Connection; org: string };
+type VideoReadiness = 'policy_required' | 'drive_required' | 'ready';
+const readinessMessage = {
+  policy_required: 'Ask an administrator to save the guardian consent policy in Settings → Video homework setup.',
+  drive_required: 'Ask an administrator to verify the private Google Drive in Settings → Video homework setup.',
+  ready: 'Video homework is ready to publish for this class.',
+};
 function value(form: FormData, name: string) { return String(form.get(name) ?? '').trim(); }
 function optionalNumber(form: FormData, name: string) {
   const input = value(form,name);
@@ -24,8 +30,11 @@ function useVideoSetup({ connection, org }: Scope, open: boolean, student?: stri
 }
 
 export function VideoAssignmentEditor({ connection, org, group, version }: Scope & { group: string; version: string }) {
+  const [open, setOpen] = useState(false);
   const result = useSchoolData<VideoAssignment | null>(group+version, async signal => rpc(connection).rpc('video_assignment_editor',
     { p_org:org,p_class:group,p_version:version }).abortSignal(signal));
+  const readiness = useSchoolData<VideoReadiness>(open ? group : '', async signal => rpc(connection).rpc('video_assignment_readiness',
+    { p_org:org,p_class:group }).abortSignal(signal));
   const latest = result.data;
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -34,6 +43,14 @@ export function VideoAssignmentEditor({ connection, org, group, version }: Scope
     const form = new FormData(event.currentTarget);
     const publish = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'publish';
     const due = value(form,'due');
+    if (!form.has('camera') && !form.has('upload')) {
+      setMessage('Choose at least one way for learners to submit a video.');
+      return;
+    }
+    if (publish && due && new Date(due).getTime() <= Date.now()) {
+      setMessage('Choose a future due date or leave it blank.');
+      return;
+    }
     setBusy(true); setMessage('');
     try {
       const reply = await rpc(connection).rpc('video_save_assignment', {
@@ -42,13 +59,28 @@ export function VideoAssignmentEditor({ connection, org, group, version }: Scope
         p_camera:form.has('camera'),p_upload:form.has('upload'),p_retakes:form.has('retakes'),
         p_max_seconds:optionalNumber(form,'duration'),p_max_bytes:optionalNumber(form,'bytes'),p_due:due ? new Date(due).toISOString() : null,
       });
+      if (reply.error?.code === '42501' && publish) {
+        readiness.reload();
+        setMessage('Publishing was blocked. Check the updated setup status and your access to this class.');
+        return;
+      }
+      if (reply.error?.code === '40001') {
+        setMessage('This assignment changed in another tab. Copy your edits, then reopen the assignment before saving.');
+        return;
+      }
       if (reply.error) throw reply.error;
       setMessage(publish ? 'Video assignment published.' : 'Video draft saved.');
       result.reload();
     } catch { setMessage(publish ? 'Could not publish. Check Drive setup, consent policy, and assignment settings.' :
       'Could not save this video draft. Check the assignment settings.'); } finally { setBusy(false); }
   }
-  return <details className="video-panel"><summary>Video Submission activity</summary>
+  return <details className="video-panel" onToggle={event => setOpen(event.currentTarget.open)}><summary>Video Submission activity</summary>
+    {open && <div className="video-readiness">
+      <p role="status">{readiness.error ? 'Could not check whether the class can publish video homework.' :
+        readiness.data ? readinessMessage[readiness.data] : 'Checking video homework setup…'}</p>
+      {(readiness.error || readiness.data && readiness.data !== 'ready') &&
+        <button type="button" onClick={readiness.reload}>Check setup again</button>}
+    </div>}
     {result.error ? <p role="alert">Video assignment settings are unavailable.</p> :
       result.data === undefined ? <p>Loading video settings…</p> :
       <form key={latest?.revision ?? 0} onSubmit={event => void submit(event)}>
@@ -62,8 +94,10 @@ export function VideoAssignmentEditor({ connection, org, group, version }: Scope
           <label>Maximum duration in seconds (optional)<input name="duration" type="number" min={1} step={1} defaultValue={latest?.max_seconds ?? ''} /></label>
           <label>Maximum size in bytes (optional)<input name="bytes" type="number" min={1} step={1} defaultValue={latest?.max_bytes ?? ''} /></label>
           <label>Due date (optional)<input name="due" type="datetime-local" defaultValue={latest?.due_at ? localDate(latest.due_at) : ''} /></label>
-          <div className="beta-tools"><button value="draft">Save video draft</button><button value="publish">Publish video assignment</button></div>
+          <div className="beta-tools"><button value="draft">Save video draft</button>
+            <button value="publish" disabled={readiness.data !== 'ready'}>Publish video assignment</button></div>
         </fieldset>
+        {latest?.published && <p>Learners open the lesson on an activated device and look for Video homework.</p>}
         {latest && <p>Version {latest.revision} · {latest.published ? 'Published' : 'Draft'}</p>}
       </form>}
     {message && <p role="status">{message}</p>}
