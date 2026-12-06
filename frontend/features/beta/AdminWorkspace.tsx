@@ -16,7 +16,10 @@ const republishReasons = {
 const pageSize = 40;
 const labels = (value: string) => value.replaceAll('_', ' ').replaceAll('-', ' ');
 
-type ReviewQuestion = { id: string; payload: { prompt: string; correctOption: string; options: { id: string; label: string }[] } };
+type ReviewQuestion = { id: string; payload: { prompt: string | { instruction: string; text?: string };
+  correctOption: string; options: { id: string; label: string }[] } };
+const questionPrompt = (prompt: ReviewQuestion['payload']['prompt']) => typeof prompt === 'string' ? prompt :
+  [prompt.instruction, prompt.text].filter(Boolean).join(' ');
 
 export function AssignmentQuestionBank({ connection, org }: School) {
   const [version, setVersion] = useState('');
@@ -30,7 +33,7 @@ export function AssignmentQuestionBank({ connection, org }: School) {
     .eq('payload->>targetVersion', version).order('id').limit(pageSize).abortSignal(signal));
   const approved = useSchoolData<ReviewQuestion[]>(version ? `${org}:${version}:${revision}:${approvedPage}` : '',
     async signal => connection.client.schema('mirona_v2').from('question_versions').select('id,payload')
-      .eq('org_id', org).eq('status', 'published').eq('registry_key', 'choice').eq('payload->>targetVersion', version)
+      .eq('org_id', org).eq('status', 'published').eq('payload->>targetVersion', version)
       .order('id').range(approvedPage * pageSize, (approvedPage + 1) * pageSize - 1).abortSignal(signal));
 
   async function save(event: FormEvent<HTMLFormElement> | undefined, id?: string) {
@@ -77,7 +80,7 @@ export function AssignmentQuestionBank({ connection, org }: School) {
       <h3>Questions awaiting review</h3>
       {review.error ? <p role="alert">Could not load the review queue. <button onClick={review.reload}>Try again</button></p> :
         !review.data ? <p role="status">Loading questions…</p> : review.data.length ? <ul className="beta-reading">
-          {review.data.map(question => <li key={question.id}><strong>{question.payload.prompt}</strong>
+          {review.data.map(question => <li key={question.id}><strong>{questionPrompt(question.payload.prompt)}</strong>
             <ol>{question.payload.options.map(option => <li key={option.id}>{option.label}{option.id === question.payload.correctOption && ' (correct)'}</li>)}</ol>
             <button type="button" disabled={pending} onClick={() => void save(undefined, question.id)}>Approve question</button>
           </li>)}
@@ -86,7 +89,7 @@ export function AssignmentQuestionBank({ connection, org }: School) {
       {approved.error ? <p role="alert">Could not load approved questions. <button onClick={approved.reload}>Try again</button></p> :
         !approved.data ? <p role="status">Loading approved questions…</p> : approved.data.length ?
           <ul className="beta-reading">{approved.data.map(question => <li key={question.id}>
-            <strong>{question.payload.prompt}</strong>
+            <strong>{questionPrompt(question.payload.prompt)}</strong>
             <p>Correct answer: {question.payload.options.find(option => option.id === question.payload.correctOption)?.label}</p>
           </li>)}</ul> : <p>No approved questions on this page.</p>}
       <PageControls page={approvedPage} count={approved.data?.length} onPage={setApprovedPage} />

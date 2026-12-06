@@ -190,10 +190,10 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     await go(beta + 'auth.html?ui-fixture=1&bank-fixture=1#teacher/assignments', 'Choose from Question Bank');
     await click('Add challenge');
     await see('Pick a painted balloon');
-    await waitFor('document.querySelector(".assignment-bank-picker .scene-objects svg") && document.querySelector(".bank-question-options svg")', 'released bank scene and choices');
+    await waitFor('!!document.querySelector(".assignment-bank-picker .scene-objects svg") && !!document.querySelector(".bank-question-options svg")', 'released bank scene and choices');
     await value('document.querySelector(".assignment-bank-picker input[type=checkbox]").click()');
     await click('Preview as student');
-    await waitFor('document.querySelector(".beta-panel .beta-panel .bank-question-details svg")', 'selected released bank preview');
+    await waitFor('!!document.querySelector(".beta-panel .beta-panel .bank-question-details svg")', 'selected released bank preview');
     await click('Save Draft');
     await see('Version 1 saved as a draft.');
     await go(beta + 'auth.html?ui-fixture=1&admin-fixture=1#admin/teachers', 'Fixture teacher');
