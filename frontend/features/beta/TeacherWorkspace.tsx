@@ -159,7 +159,7 @@ function ClassSettings({ org, connection, group, refresh, select }: {
       <label>Class code<input name="code" required maxLength={16} pattern="[A-Za-z0-9\-]+" /></label>
       <button disabled={busy}>Create class</button></form></details>
     {group && <details key={group.id + ':' + group.public_student_login}><summary>Public student practice</summary>
-      <p>List the class on the student sign-in page after the school approves its public catalog and an active learner is enrolled.</p>
+      <p>Listing this class lets enrolled learners open Basic Practice with their name and class. Assigned schoolwork requires a private activation link.</p>
       <form onSubmit={event => {
         event.preventDefault();
         void save('set_class_public_practice', { p_class: group.id, p_enabled: !group.public_student_login });
@@ -229,9 +229,9 @@ function ClassTeachers({ org, connection, group }: { org: string; connection: Co
           </select></label>
           <button disabled={busy}>Replace teacher</button>
         </form>}
-        <button type="button" disabled={busy} onClick={() => {
+        <div className="beta-tools"><button type="button" disabled={busy} onClick={() => {
           if (window.confirm('Remove this teacher from the selected class?')) void save(null, row.assignment_id);
-        }}>Remove teacher</button>
+        }}>Remove teacher</button></div>
       </li>)}</ul>}
     {staff.error ? <p role="alert">Available teachers could not be loaded.</p> :
       assignments.data && staff.data && (available.length ? <form onSubmit={event => {
@@ -496,7 +496,11 @@ function AssignmentForm({ data, connection, org, group, world, onSave }: {
       <button type="button" disabled={!valid || !data.can_publish} onClick={() => void save(true)}>Publish Changes</button>
     </div>
   </fieldset>{!types.length && <p>Ask an administrator to approve a question for this lesson in Question Bank. Then reopen this assignment to build a draft.</p>}
-    {!data.can_publish && <p>Scored assignments are awaiting school release.</p>}{message && <p role="alert">{message}</p>}
+    {!data.can_publish && connection.environment.environment !== 'local' && <p>Online publishing for scored assignments is awaiting school release.
+      You can save a draft now. Once an assignment is published, learners open it from a device activated with their private link.</p>}
+    {!data.can_publish && connection.environment.environment === 'local' && types.length > 0 &&
+      <p>This lesson isn’t enabled for publishing in the local setup.</p>}
+    {message && <p role="alert">{message}</p>}
     {preview && <section className="beta-panel"><h3>Assignment preview</h3>
       <ol>{rows.map((row, i) => <li key={i}>{exerciseName(row.exercise)} · {row.count} {row.count === 1 ? 'question' : 'questions'}
         {row.question_ids && <SelectedQuestionPreview connection={connection} org={org} group={group} version={world.version_id}

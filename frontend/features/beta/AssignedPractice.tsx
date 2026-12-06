@@ -5,6 +5,7 @@ import type { ExerciseType, Label, Visual } from '../../domain/questions/schema'
 import type { Connection } from '../auth/client';
 import { rpc } from '../auth/client';
 import { ChoiceOptions, ExerciseVisual } from '../exercises/renderers';
+import { useApprovedImage } from './approved-image';
 import { useSchoolData } from './workspace-data';
 import type { SchoolWorld } from './workspace-data';
 
@@ -14,7 +15,7 @@ type Guide = { kind: ExerciseType; started: boolean; returning: boolean; onClose
 type PracticeProps = { world: SchoolWorld; connection: Connection; org: string;
   resolveAsset?: (id: string) => string | undefined; renderGuide?: (guide: Guide) => ReactNode };
 type Challenge = { revision: number; challenge: number; exercise: ExerciseType | 'choice'; count: number; started: boolean; completed: boolean };
-type Prompt = { ordinal: number; prompt: string | { instruction: string; text?: string }; visual?: Visual; options: Label[] };
+type Prompt = { ordinal: number; prompt: string | { instruction: string; text?: string }; visual?: Visual; imageKey?: string; options: Label[] };
 type Practice = { session_id: string; completed: boolean; answered: number; first_correct: number; attempts: number; total: number; question: Prompt | null; correct?: boolean };
 type Answer = { eventId: string; ordinal: number; option: string };
 
@@ -61,7 +62,9 @@ function ChallengeRun({ connection, org, world, resolveAsset, renderGuide, chall
   const question = view?.question;
   const kind = challenge.exercise === 'choice' ? 'look-and-choose' : challenge.exercise;
   const visual = question?.visual;
-  const missingArt = visual?.kind === 'asset' && (artError || !resolveAsset?.(visual.assetId));
+  const approvedImage = useApprovedImage(connection, question?.imageKey ?? undefined);
+  const resolveQuestionAsset = (id: string) => question?.imageKey ? approvedImage : resolveAsset?.(id);
+  const missingArt = visual?.kind === 'asset' && (artError || !resolveQuestionAsset(visual.assetId));
   const dismissGuide = () => { setShowTutorial(false); setStarted(true); };
 
   async function submit() {
@@ -96,7 +99,8 @@ function ChallengeRun({ connection, org, world, resolveAsset, renderGuide, chall
         <p>Question {question.ordinal} of {view.total}</p>
         <h4>{typeof question.prompt === 'string' ? question.prompt : question.prompt.instruction}</h4>
         {typeof question.prompt !== 'string' && question.prompt.text && <p>{question.prompt.text}</p>}
-        {visual && <ExerciseVisual question={{ visual, task: { kind: 'choice' } }} resolveAsset={resolveAsset ?? noAsset} onError={() => setArtError(true)} />}
+        {visual && <ExerciseVisual question={{ visual, task: { kind: 'choice' } }}
+          resolveAsset={question?.imageKey || resolveAsset ? resolveQuestionAsset : noAsset} onError={() => setArtError(true)} />}
         {missingArt &&
           <p role="alert">This picture is unavailable. Reopen the challenge to try again.</p>}
         <fieldset disabled={sending || Boolean(queued)}>

@@ -14,7 +14,7 @@ type Reading = { id: string; text: string; example?: string; explore?: ExploreLa
 const study = { speed: 'normal' as const, effects: true };
 const LocalReview = import.meta.env.DEV && import.meta.env.MODE !== 'release-preview'
   ? lazy(() => import('./LocalReview')) : undefined;
-const LocalAssignmentPractice = import.meta.env.DEV ? lazy(() => import('./AssignedPractice')) : undefined;
+const AssignmentPractice = lazy(() => import('./AssignedPractice'));
 const StudentVideo = lazy(() => import('../video/StudentVideo'));
 const PublishedExplore = lazy(() => import('./PublishedExplore'));
 
@@ -114,11 +114,10 @@ export default function StudentWorkspace({ access, logout, online, saveLesson }:
               <AudioControl cue={cue(item.id, item.text)} audio={audio} preferences={study} /></li>)}</ul>}
         {access.kind === 'trusted' && (localReview ? <Suspense fallback={<p role="status">Opening challenges…</p>}>
           <LocalReview mode="practice" world={world} audio={audio} connection={access.connection} org={org} />
-        </Suspense> : LocalAssignmentPractice && access.connection.environment.environment === 'local' ?
-          <Suspense fallback={<p role="status">Opening challenges…</p>}><LocalAssignmentPractice key={world.version_id}
-            world={world} org={org} connection={access.connection} /></Suspense> : <><h3>Assigned Practice Challenges</h3><p>{home.data.assignments_enabled ?
-          'This lesson has ' + (world.assigned ?? 0) + ' assigned challenges.' :
-          'Practice challenges will open after school setup is complete.'}</p></>)}
+        </Suspense> : (home.data.assignments_enabled || (import.meta.env.DEV && access.connection.environment.environment === 'local')) ?
+          <Suspense fallback={<p role="status">Opening challenges…</p>}><AssignmentPractice key={world.version_id}
+            world={world} org={org} connection={access.connection} /></Suspense> : <><h3>Assigned Practice Challenges</h3>
+          <p>Practice challenges will open after school setup is complete.</p></>)}
         {access.kind === 'trusted' && <Suspense fallback={null}><StudentVideo key={world.lesson_id}
           connection={access.connection} org={org} student={access.identity.profile_id} lesson={world.lesson_id} /></Suspense>}
       </section> : <p role="status">This learning world is unavailable. <a href="#student">Back to My Learning Worlds</a></p> :

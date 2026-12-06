@@ -127,7 +127,6 @@ begin
 end $$;
 reset role;
 
-update environment set name='local';
 insert into auth.users(id,email) values(id(12),'learner@students.mirona.invalid');
 insert into auth.sessions(id,user_id,created_at) values(id(112),id(12),now()),(id(114),id(12),now());
 insert into profiles(org_id,id,display_name,auth_subject) values(id(1),id(22),'Learner',id(12));
@@ -137,6 +136,53 @@ insert into enrollments(org_id,id,student_id,class_id,started_at) values(id(1),i
 insert into student_devices(org_id,enrollment_id,student_id,class_id,digest,link_expires_at,consumed_at,session_id,session_expires_at)
  values(id(1),id(33),id(22),id(31),sha256('authored-assignment'::bytea),now()+interval '1 hour',now(),id(112),now()+interval '1 day');
 
+savepoint hosted_playback;
+insert into beta_gate(org_id,assignments_enabled) values(id(1),true);
+set local role authenticated;
+do $$
+declare state jsonb; target_session uuid; challenges jsonb;
+begin
+  perform assignment_bank_test.claim(11);
+  if (mirona_api.beta_assignment_editor(id(1),id(31),id(45))->>'can_publish') is distinct from 'true' then
+    raise exception 'Hosted teacher did not get release access'; end if;
+  challenges := '[{"exercise":"balloon-pop","count":1}]';
+  begin
+    perform mirona_api.beta_save_assignment(id(1),id(32),id(45),0,challenges,true);
+    raise exception 'Teacher published for another class';
+  exception when insufficient_privilege then null; end;
+  if mirona_api.beta_save_assignment(id(1),id(31),id(45),1,challenges,true) <> 2 then
+    raise exception 'Hosted publication did not save a revision'; end if;
+
+  perform assignment_bank_test.claim(12);
+  perform set_config('request.jwt.claims', jsonb_set(current_setting('request.jwt.claims')::jsonb,'{session_id}',to_jsonb(id(114)))::text,true);
+  begin
+    perform mirona_api.open_local_practice(id(1),id(43),2,1);
+    raise exception 'Unlinked hosted device opened the assignment';
+  exception when insufficient_privilege then null; end;
+  perform assignment_bank_test.claim(12);
+  if (mirona_api.beta_student_home(id(1))->>'assignments_enabled') is distinct from 'true'
+    or (mirona_api.local_assigned_challenges(id(1),id(43))->0->>'revision') is distinct from '2' then
+    raise exception 'Hosted assignment is missing on a trusted device'; end if;
+  state:=mirona_api.open_local_practice(id(1),id(43),2,1);
+  target_session:=(state->>'session_id')::uuid;
+  if state#>>'{question,prompt,instruction}' is distinct from 'Choose the balloon'
+    or state::text like '%correctOption%' or state::text not like '%"paint"%' then
+    raise exception 'Hosted playback returned the wrong question or data'; end if;
+  state:=mirona_api.answer_local_practice(id(1),target_session,id(93),1,'b');
+  if state->>'correct' is distinct from 'false' then raise exception 'Wrong hosted answer received credit'; end if;
+  state:=mirona_api.answer_local_practice(id(1),target_session,id(94),1,'a');
+  if state->>'completed' is distinct from 'true' or state->>'attempts' is distinct from '2' then
+    raise exception 'Hosted scoring did not complete'; end if;
+  state:=mirona_api.answer_local_practice(id(1),target_session,id(94),1,'a');
+  if state->>'attempts' is distinct from '2' then raise exception 'Hosted retry duplicated the answer'; end if;
+  perform assignment_bank_test.claim(11);
+  if mirona_api.beta_results(id(1),id(31))->0->>'retries' is distinct from '1' then
+    raise exception 'Hosted score did not appear in Teacher results'; end if;
+end $$;
+reset role;
+rollback to hosted_playback;
+
+update environment set name='local';
 set local role authenticated;
 do $$
 declare preview jsonb; state jsonb; session_id uuid; original uuid; extra uuid; challenges jsonb;

@@ -51,6 +51,8 @@ try {
     (Join-Path $mironaRepo 'backend/supabase/migrations/20261205000800_republish_release_history.sql'),
     (Join-Path $mironaRepo 'backend/supabase/migrations/20261205000900_hosted_assignment_bank_drafts.sql'),
     (Join-Path $mironaRepo 'backend/supabase/migrations/20261206000100_released_question_bank.sql'),
+    (Join-Path $mironaRepo 'backend/supabase/migrations/20261206000200_video_admin_setup_status.sql'),
+    (Join-Path $mironaRepo 'backend/supabase/migrations/20261206000300_hosted_assignment_playback.sql'),
     (Join-Path $PSScriptRoot 'assignment-question-bank.sql'),
     (Join-Path $PSScriptRoot 'admin-class-management.sql'),
     (Join-Path $PSScriptRoot 'student-portal.sql'),

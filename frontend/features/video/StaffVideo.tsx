@@ -15,6 +15,14 @@ function optionalNumber(form: FormData, name: string) {
 }
 const noticeTemplate = 'A parent or guardian must give permission before a video is recorded or uploaded. Video and voice are stored in the school owner’s private Google Drive. Staff assigned to the class and authorized administrators can access submissions. Videos are kept until authorized staff move them to Trash. Contact the school for deletion or to withdraw permission.';
 
+type VideoSetup = { can_manage: false } | { can_manage: true; version: string | null; notice: string | null;
+  drive_ready: boolean; current_permission: boolean; can_withdraw: boolean };
+
+function useVideoSetup({ connection, org }: Scope, open: boolean, student?: string) {
+  return useSchoolData<VideoSetup>(open ? org + ':' + (student ?? '') : '', async signal =>
+    rpc(connection).rpc('video_admin_setup_status', { p_org:org, ...(student && { p_student:student }) }).abortSignal(signal));
+}
+
 export function VideoAssignmentEditor({ connection, org, group, version }: Scope & { group: string; version: string }) {
   const result = useSchoolData<VideoAssignment | null>(group+version, async signal => rpc(connection).rpc('video_assignment_editor',
     { p_org:org,p_class:group,p_version:version }).abortSignal(signal));
@@ -68,6 +76,9 @@ function localDate(value: string) {
 }
 
 export function VideoAdmin({ connection, org }: Scope) {
+  const [open, setOpen] = useState(false);
+  const setup = useVideoSetup({ connection, org }, open);
+  const policy = setup.data?.can_manage ? setup.data : undefined;
   const [notice, setNotice] = useState('');
   const [pending, setPending] = useState(false);
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -78,42 +89,70 @@ export function VideoAdmin({ connection, org }: Scope) {
       const result = await rpc(connection).rpc('video_set_policy', { p_org:org,p_version:value(form,'version'),p_notice:value(form,'notice') });
       if (result.error) throw result.error;
       setNotice('Video consent policy saved.');
+      setup.reload();
     } catch { setNotice('Could not save the policy. Use a new version when the notice changes.'); }
     finally { setPending(false); }
   }
-  return <details className="video-panel"><summary>Video homework setup</summary>
-    <form onSubmit={event => void save(event)}><fieldset disabled={pending}>
-      <label>Consent version<input name="version" required maxLength={60} /></label>
-      <label>Guardian notice<textarea name="notice" required maxLength={4000} defaultValue={noticeTemplate} /></label>
+  return <details className="video-panel" onToggle={event => setOpen(event.currentTarget.open)}><summary>Video homework setup</summary>
+    {open && (setup.error ? <p role="alert">Could not load video settings. <button onClick={setup.reload}>Try again</button></p> :
+      !setup.data ? <p role="status">Loading video settings…</p> :
+      !policy ? <p>Video setup requires an administrator with account management access and MFA.</p> : <>
+    <p>{policy.version ? 'Current consent policy: ' + policy.version : 'Save the guardian consent policy before recording permission or verifying Drive.'}</p>
+    <form key={policy.version ?? ''} onSubmit={event => void save(event)}><fieldset disabled={pending}>
+      <label>Consent version<input name="version" required maxLength={60} defaultValue={policy.version ?? ''} placeholder="For example: v1" /></label>
+      <label>Guardian notice<textarea name="notice" required maxLength={4000} defaultValue={policy.notice ?? noticeTemplate} /></label>
       <button>Save video consent policy</button>
     </fieldset></form>
-    <p>Complete the school owner’s Google OAuth setup, then verify the private folder.</p>
-    <button type="button" disabled={pending} onClick={() => {
+    <p>{policy.drive_ready ? 'Private Google Drive has been verified.' :
+      'Configure the school owner’s Google OAuth credentials in Supabase Edge Function Secrets, then verify the private folder.'}</p>
+    <button type="button" disabled={pending || !policy.version} onClick={() => {
       setPending(true); setNotice('');
-      void videoRequest(connection,org,'setup').then(() => setNotice('Private Drive folder verified.'),
-        (error: unknown) => setNotice(error instanceof Error ? error.message : 'Could not verify Drive.')).finally(() => setPending(false));
+      void videoRequest(connection,org,'setup').then(() => {
+        setNotice('Private Drive folder verified.');
+        setup.reload();
+      }, (error: unknown) => setNotice(error instanceof Error ? error.message : 'Could not verify Drive.'))
+        .finally(() => setPending(false));
     }}>Verify private Google Drive</button>
+    </>)}
     {notice && <p role="status">{notice}</p>}
   </details>;
 }
 
 export function GuardianConsent({ connection, org, student }: Scope & { student: string }) {
+  const [open, setOpen] = useState(false);
+  const setup = useVideoSetup({ connection, org }, open, student);
+  const policy = setup.data?.can_manage ? setup.data : undefined;
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   async function record(granted: boolean) {
-    if (!window.confirm(granted ? 'Have you verified permission from this learner’s parent or legal guardian for the current video policy?' :
+    if (!policy?.version) return;
+    if (!window.confirm(granted ? 'Have you verified permission from this learner’s parent or legal guardian for video policy ' + policy.version + '?' :
       'Withdraw guardian permission for video homework?')) return;
     setBusy(true); setMessage('');
     try {
-      const result = await rpc(connection).rpc('video_consent', { p_org:org,p_student:student,p_granted:granted });
+      const api = rpc(connection);
+      const result = granted ? await api.rpc('video_record_verified_consent', { p_org:org,p_student:student,p_version:policy.version }) :
+        await api.rpc('video_consent', { p_org:org,p_student:student,p_granted:false });
+      if (result.error?.code === '22023' && granted) {
+        setMessage('The consent policy changed. Review the current policy and verify permission again.');
+        return;
+      }
       if (result.error) throw result.error;
       setMessage(granted ? 'Guardian permission recorded.' : 'Guardian permission withdrawn.');
     } catch { setMessage('Could not update permission. Check the current video policy and administrator access.'); }
-    finally { setBusy(false); }
+    finally { setup.reload(); setBusy(false); }
   }
-  return <details><summary>Guardian video permission</summary>
-    <button type="button" disabled={busy} onClick={() => void record(true)}>Record verified permission</button>
-    <button type="button" disabled={busy} onClick={() => void record(false)}>Withdraw permission</button>
+  return <details onToggle={event => setOpen(event.currentTarget.open)}><summary>Guardian video permission</summary>
+    {open && (setup.error ? <p role="alert">Could not load permission status. <button onClick={setup.reload}>Try again</button></p> :
+      !setup.data ? <p role="status">Loading permission status…</p> :
+      !policy ? <p>Recording permission requires an administrator with account management access and MFA.</p> :
+      !policy.version ? <p><a href="#admin/settings">Save the guardian consent policy in Settings</a> to record permission.</p> : <>
+        <p>{policy.current_permission ? 'Permission recorded for ' : 'Permission has yet to be recorded for '}{policy.version}.</p>
+        <div className="beta-tools">
+          <button type="button" disabled={busy || policy.current_permission} onClick={() => void record(true)}>Record verified permission</button>
+          <button type="button" disabled={busy || !policy.can_withdraw} onClick={() => void record(false)}>Withdraw permission</button>
+        </div>
+      </>)}
     {message && <p role="status">{message}</p>}
   </details>;
 }

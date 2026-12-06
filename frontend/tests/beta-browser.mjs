@@ -21,12 +21,13 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     if (!location.pathname.startsWith('/mirona_english_prestarter/') || !location.search.includes('ui-fixture')) return;
     const host='http://127.0.0.1:45431';
     const staff=['/auth.html','/management.html'].some(page=>location.pathname.endsWith(page));
+    const learner=location.search.includes('trusted-fixture');
     const staffRole=location.search.includes('admin-fixture') ? 'admin' : 'teacher';
     const id='00000000-0000-4000-8000-000000000001', org='00000000-0000-4000-8000-000000000002';
     const user={id, aud:'authenticated', role:'authenticated', email:'ui@example.test', app_metadata:{}, user_metadata:{}};
     const payload=btoa(JSON.stringify({sub:id,exp: Math.floor(Date.now()/1000)+3600})).replace(/=+$/,'');
-    const key='mirona-v2:auth:local:'+new URL(host).host;
-    if(staff) sessionStorage.setItem(key,JSON.stringify({access_token:'e30.'+payload+'.fixture',refresh_token:'browser-fixture',expires_at:Math.floor(Date.now()/1000)+3600,user}));
+    const key='mirona-v2:auth:local:'+new URL(host).host+(learner?':student':'');
+    if(staff||learner) sessionStorage.setItem(key,JSON.stringify({access_token:'e30.'+payload+'.fixture',refresh_token:'browser-fixture',expires_at:Math.floor(Date.now()/1000)+3600,user}));
     const worlds=['Alphabet Island','Number Express','Little Artist Studio'].map((title,i)=>({lesson_id:'lesson-'+i,
       version_id:'version-'+i, version:1, lesson_slug:title.toLowerCase().replaceAll(' ','-'),title,summary:['Letters A–Z','Count and order','Explore five colors'][i],lesson_number:i+1}));
     const spoken=(text)=>({id:text,text,locale:'en-US',kind:'word',contentVersion:1});
@@ -40,6 +41,10 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     let pendingQuestion;
     let approvedQuestion;
     let curriculumStatus='archived';
+    let videoPolicy, consent=false;
+    const practice={session_id:id,completed:false,answered:0,first_correct:0,attempts:0,total:1,question:{
+      ordinal:1,prompt:'Choose the picture word',imageKey:'covers/fixture.png',visual:{kind:'asset',assetId:'synthetic',alt:'Fixture picture'},
+      options:[{id:'a',label:'Tree'},{id:'b',label:'Book'}]}};
     let classRequests=0;
     const recoverEmptyClassList=location.search.includes('verify-empty-classes');
     let names=Array.from({length:7},(_,i)=>({id:'learner-'+i,display_name:'Fixture learner '+(i+1),student_code:'UI-0'+(i+1),status:'active'}));
@@ -60,6 +65,13 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
           return json([{id,title:'Fixture class'}]);
         case 'mirona-auth':return json({ok:true});
         case 'public_student_worlds':return json(worlds);
+        case 'student_portal_session':return json({status:'active',expires_at:new Date(Date.now()+3600000).toISOString(),
+          identity:{org_id:org,profile_id:id,display_name:'Trusted fixture learner',role:'student',status:'active'}});
+        case 'beta_student_home':return json({class_name:'Fixture class',assignments_enabled:true,worlds});
+        case 'beta_explore':return json([{id:'item-1',text:'Reviewed text'}]);
+        case 'local_assigned_challenges':return json([{revision:1,challenge:1,count:1,exercise:'look-and-choose',started:false,completed:false}]);
+        case 'open_local_practice':return json(practice);
+        case 'answer_local_practice':return json({...practice,correct:true,completed:true,question:null,first_correct:1,answered:1,attempts:1});
         case 'fixture.png':return new Response(Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP2sAAAAASUVORK5CYII='),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/png'}});
         case 'public_student_explore':return json([{id:'item-1',text:'Reviewed text',
           ...(location.search.includes('published-explore') && args.p_version==='version-1' ? {explore:numberExplore} : {})}]);
@@ -80,6 +92,11 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
         case 'publish_assignment_question':approvedQuestion=pendingQuestion;pendingQuestion=undefined;return json(null);
         case 'beta_worlds':return json(worlds);
         case 'beta_roster':return json(names);
+        case 'video_admin_setup_status':return json({can_manage:true,version:videoPolicy?.version??null,
+          notice:videoPolicy?.notice??null,drive_ready:false,current_permission:!!args.p_student&&consent,
+          can_withdraw:!!args.p_student&&consent});
+        case 'video_set_policy':videoPolicy={version:args.p_version,notice:args.p_notice};return json(null);
+        case 'video_record_verified_consent':consent=args.p_version===videoPolicy?.version;return json(null);
         case 'beta_rename_student':names=names.map(n=>n.id===args.p_student?{...n,display_name:args.p_name}:n);return json(null);
         case 'beta_assignment_editor':return json(location.search.includes('bank-fixture') ? {
           available:{'balloon-pop':1,'look-and-choose':1},can_select_questions:true,can_publish:false,versions:drafts[args.p_version]??[],
@@ -148,6 +165,14 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     await see('Set up this device');
     assert.equal(await value('location.hash'), '');
     assert.equal(await value('document.querySelector(".student-entry button").disabled'), true);
+    await go(beta + '?ui-fixture=1&trusted-fixture=1#student/lessons/alphabet-island', 'Start Challenge');
+    await click('Start Challenge');
+    await value('document.querySelector(".beta-assigned-practice section[aria-label]").querySelector("button").click()');
+    await see('Choose the picture word');
+    await waitFor('!!document.querySelector(".beta-assigned-practice img[src^=blob]")', 'assigned practice approved image');
+    await click('Tree');
+    await click('Check answer');
+    await see('1 of 1 correct on the first try');
     await go(beta + 'auth.html?ui-fixture=2#teacher', 'Teacher workspace');
     await see('Open My Class');
     await image('teacher-overview-ui-fixture', directory);
@@ -220,6 +245,24 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     await click('Approve question');
     await see('Teachers can now use it in assignment drafts.');
     await see('Correct answer: Book');
+    await click('Students');
+    await see('Fixture learner 1');
+    await value('Array.from(document.querySelectorAll("summary")).find(el=>el.textContent==="Guardian video permission").click()');
+    await see('Save the guardian consent policy in Settings');
+    await click('Save the guardian consent policy in Settings');
+    await click('Video homework setup', 'summary');
+    await see('Save the guardian consent policy before recording permission or verifying Drive.');
+    assert.ok(await value('Array.from(document.querySelectorAll("button")).find(el=>el.textContent==="Verify private Google Drive").disabled'));
+    await fill('input[name=version]', 'fixture-v1');
+    await click('Save video consent policy');
+    await see('Current consent policy: fixture-v1');
+    assert.equal(await value('document.querySelector("input[name=version]").value'), 'fixture-v1');
+    await click('Students');
+    await see('Fixture learner 1');
+    await value('Array.from(document.querySelectorAll("summary")).find(el=>el.textContent==="Guardian video permission").click()');
+    await see('Permission has yet to be recorded for fixture-v1.');
+    await click('Record verified permission');
+    await see('Permission recorded for fixture-v1.');
     await go(beta + 'management.html?ui-fixture=1&admin-fixture=1#/admin/bank-editor', 'Assignment questions');
     await viewport(390, 920, true);
     await bounds(390);

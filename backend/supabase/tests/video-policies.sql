@@ -58,8 +58,16 @@ select claim(14,114);
 do $$ begin
   begin perform mirona_api.video_set_policy(id(1),'1','Synthetic notice'); raise exception 'Admin without MFA';
     exception when insufficient_privilege then null; end;
+  if mirona_api.video_admin_setup_status(id(1),id(22)) is distinct from '{"can_manage": false}'::jsonb
+    then raise exception 'Video setup status exposed without MFA'; end if;
 end $$;
 select claim(14,114,'aal2');
+do $$ begin
+  if mirona_api.video_admin_setup_status(id(1))->>'version' is not null
+    then raise exception 'Unexpected video policy before setup'; end if;
+  if mirona_api.video_admin_setup_status(id(2)) is distinct from '{"can_manage": false}'::jsonb
+    then raise exception 'Cross-organization video setup status'; end if;
+end $$;
 select mirona_api.video_set_policy(id(1),'1','Synthetic notice');
 select claim(11,111);
 do $$ begin
@@ -86,7 +94,15 @@ begin
     raise exception 'Reserve without consent'; exception when insufficient_privilege then null; end;
 end $$;
 select claim(14,114,'aal2');
-select mirona_api.video_consent(id(1),id(22),true);
+do $$ declare setup jsonb;
+begin
+  begin perform mirona_api.video_record_verified_consent(id(1),id(22),'stale');
+    raise exception 'Permission recorded for a stale policy'; exception when invalid_parameter_value then null; end;
+  perform mirona_api.video_record_verified_consent(id(1),id(22),'1');
+  setup:=mirona_api.video_admin_setup_status(id(1),id(22));
+  if setup->>'version' is distinct from '1' or setup->>'current_permission' is distinct from 'true'
+    or setup->>'drive_ready' is distinct from 'true' then raise exception 'Wrong video setup status'; end if;
+end $$;
 select claim(12,112);
 do $$ declare a uuid:=current_setting('video_test.assignment')::uuid; s uuid;
 begin
