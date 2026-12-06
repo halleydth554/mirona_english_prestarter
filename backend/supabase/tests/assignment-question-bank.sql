@@ -39,10 +39,22 @@ insert into lesson_publications(org_id,lesson_version_id,action,actor_id)
   values(id(1),id(48),'published',id(23));
 insert into beta_reviewed_lessons(org_id,version_id,lesson_number,approved_by,student_release) values
   (id(1),id(45),1,id(21),true),(id(1),id(46),2,id(21),false);
+insert into questions(org_id,id,external_key) values(id(1),id(80),'release-test'),(id(1),id(81),'local-only-test');
+insert into question_versions(org_id,id,question_id,version,status,registry_key,skill_key,difficulty,payload)
+  values(id(1),id(80),id(80),1,'published','balloon-pop','recognition','practice',jsonb_build_object(
+    'contract','released-bank-single-choice-v1','targetVersion',id(45),'contentKey','release-test',
+    'prompt',jsonb_build_object('instruction','Choose the balloon'),
+    'options','[{"id":"a","label":"Red","paint":{"color":"red","mark":"balloon"}},{"id":"b","label":"Blue"}]'::jsonb,
+    'correctOption','a','visual','{"kind":"scene","items":[]}'::jsonb)),
+  (id(1),id(81),id(81),1,'published','balloon-pop','recognition','practice',jsonb_build_object(
+    'contract','local-single-choice-v1','contentKey','local-only-test','prompt',jsonb_build_object('instruction','Choose a balloon'),
+    'options','[{"id":"a","label":"Red"},{"id":"b","label":"Blue"}]'::jsonb,'correctOption','a'));
+insert into lesson_questions values(id(1),id(45),id(80)),(id(1),id(45),id(81));
+insert into beta_reviewed_exercises values(id(1),id(45),'balloon-pop');
 set local role authenticated;
 select assignment_bank_test.claim(11);
 do $$
-declare question uuid;
+declare question uuid; released jsonb;
 begin
   begin
     perform mirona_api.submit_assignment_question(id(1),id(45),'Prompt',array['One','Two','Three','Four'],1);
@@ -86,6 +98,10 @@ begin
   exception when invalid_parameter_value then null; end;
   question := mirona_api.submit_assignment_question(id(1),id(45),'Prompt',array['One','Two','Three','Four'],1);
   perform assignment_bank_test.claim(11);
+  released:=mirona_api.assignment_bank_questions(id(1),id(31),id(45),'balloon-pop');
+  if jsonb_array_length(released)<>1 or released#>>'{0,options,0,paint,mark}' is distinct from 'balloon'
+    or released#>>'{0,visual,kind}' is distinct from 'scene' or released::text like '%correctOption%' then
+    raise exception 'Hosted bank omitted approved visuals or exposed local material or answers'; end if;
   if mirona_api.beta_assignment_editor(id(1),id(31),id(45))->'available' ? 'choice' then
     raise exception 'Question became eligible before review';
   end if;

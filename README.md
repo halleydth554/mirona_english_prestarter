@@ -7,7 +7,7 @@
 ```text
 frontend/                    Vite, entry Student/Staff, nội dung, audio, engine, lab và kiểm thử
 backend/supabase/
-  migrations/                001–020 theo thứ tự timestamp
+  migrations/                001–021 theo thứ tự timestamp
   functions/                 mirona-auth và mirona-video
   local/                     bootstrap, dữ liệu tổng hợp, import review và OAuth Drive
   tests/                     PostgreSQL, Edge, HTTP và trình duyệt

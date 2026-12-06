@@ -1,11 +1,26 @@
 import { useState } from 'react';
 import { rpc } from '../auth/client';
 import type { Connection } from '../auth/client';
+import type { Label, Visual } from '../../domain/questions/schema';
+import { LabelArt } from '../exercises/primitives';
+import { ExerciseVisual } from '../exercises/renderers';
+import { useApprovedImage } from './approved-image';
 import { useSchoolData } from './workspace-data';
 
-type Question = { id: string; prompt: string; options: { id: string; label: string }[] };
+type Question = { id: string; prompt: string; options: Label[]; visual?: Visual; imageKey?: string };
 type BankProps = { connection: Connection; org: string; group: string; version: string; exercise: string; selected: string[] };
 const pageSize = 25;
+const ignoreImageError = () => {};
+
+function QuestionDetails({ question, connection }: { question: Question; connection: Connection }) {
+  const url = useApprovedImage(connection, question.imageKey ?? undefined);
+  return <div className="bank-question-details">
+    {question.visual && <ExerciseVisual question={{ visual: question.visual, task: { kind: 'choice' } }}
+      resolveAsset={() => url} onError={ignoreImageError} />}
+    <ul className="bank-question-options" aria-label="Answer choices">{question.options?.map(option =>
+      <li key={option.id} aria-label={option.label}><LabelArt item={option} /></li>)}</ul>
+  </div>;
+}
 
 function useBank({ connection, org, group, version, exercise, selected }: BankProps, page?: number) {
   const key = page === undefined ? selected.join(':') : String(page);
@@ -32,7 +47,7 @@ export function AssignmentQuestionPicker(props: BankProps & { onSelect: (ids: st
               onChange={event => onSelect(event.target.checked ? [...selected, question.id] : selected.filter(id => id !== question.id))} />
             {position >= 0 && `${position + 1}. `}{question.prompt}
           </label>
-          <small>{question.options?.map(option => option.label).join(' · ')}</small>
+          <QuestionDetails question={question} connection={props.connection} />
         </li>;
       })}</ul>}
     {(page > 0 || (bank.data?.length ?? 0) > pageSize) && <div className="beta-tools">
@@ -50,7 +65,7 @@ export function SelectedQuestionPreview(props: BankProps) {
   return <>
     {bank.data.length !== props.selected.length && <p role="alert">Some selected questions are no longer available in the bank.</p>}
     <ol>{bank.data.map(question => <li key={question.id}>
-      <strong>{question.prompt}</strong><ul>{question.options?.map(option => <li key={option.id}>{option.label}</li>)}</ul>
+      <strong>{question.prompt}</strong><QuestionDetails question={question} connection={props.connection} />
     </li>)}</ol>
   </>;
 }

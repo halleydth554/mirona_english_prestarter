@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useApprovedImage } from './approved-image';
 import type { AudioCue } from '../../domain/audio';
 import type { Lesson } from '../../domain/catalog';
 import type { browserAudio } from '../../services/audio';
@@ -24,32 +24,15 @@ export type ExploreLayout = {
 
 const preferences = { speed: 'normal' as const, effects: true };
 
-function useExploreImage(connection: Connection, key?: string) {
-  const [image, setImage] = useState<{ key: string; url: string }>();
-  useEffect(() => {
-    if (!key) return;
-    const request = new AbortController();
-    let url: string | undefined;
-    void connection.client.storage.from('mirona-approved-v2').download(key, {}, { signal: request.signal })
-      .then(result => {
-        if (request.signal.aborted || !result.data) return;
-        url = URL.createObjectURL(result.data);
-        setImage({ key, url });
-      }, () => {});
-    return () => { request.abort(); if (url) URL.revokeObjectURL(url); };
-  }, [connection, key]);
-  return image && image.key === key ? image.url : undefined;
-}
-
 function ExploreImage({ connection, file, alt }: { connection: Connection; file: string; alt: string }) {
-  const url = useExploreImage(connection, file);
+  const url = useApprovedImage(connection, file);
   return url ? <img className="explore-vocabulary" src={url} alt={alt} /> : null;
 }
 
 export default function PublishedExplore({ layout, connection, audio }: {
   layout: ExploreLayout; connection: Connection; audio: ReturnType<typeof browserAudio>;
 }) {
-  const crate = useExploreImage(connection, layout.kind === 'numbers' ? layout.assets?.crate : undefined);
+  const crate = useApprovedImage(connection, layout.kind === 'numbers' ? layout.assets?.crate : undefined);
   switch (layout.kind) {
     case 'alphabet':
       return <div className="published-alphabet"><ExploreContent lesson={layout.lesson} audio={audio} preferences={preferences}

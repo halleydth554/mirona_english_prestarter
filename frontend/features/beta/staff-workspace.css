@@ -14,6 +14,11 @@
 .live-staff-table table { border-collapse: collapse; width: 100%; font-size: .9rem; }
 .live-staff-table th, .live-staff-table td { padding: .65rem; text-align: start; border-bottom: 1px solid #d1e1da; overflow-wrap: anywhere; }
 .live-staff-table th { background: #edf5f0; }
+.bank-question-details { margin-block: .35rem; }
+.bank-question-details .exercise-visual { display: block; max-width: min(100%, 14rem); max-height: 9rem; object-fit: contain; }
+.bank-question-options, .bank-question-details .scene-objects { list-style: none; display: flex; flex-wrap: wrap; gap: .35rem; padding: 0; }
+.bank-question-details .educational-mark { display: inline-flex; width: 2rem; height: 2rem; }
+.bank-question-details .educational-mark svg, .bank-question-details .educational-mark > span { width: 100%; height: 100%; }
 @media (max-width: 720px) {
   .live-staff { grid-template-columns: minmax(0, 1fr); }
   .live-staff-nav { display: flex; flex-wrap: wrap; }

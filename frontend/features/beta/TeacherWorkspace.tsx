@@ -450,7 +450,7 @@ function AssignmentForm({ data, connection, org, group, world, onSave }: {
   const [pending, setPending] = useState(false);
   const localPreview = import.meta.env.DEV && connection.environment.environment === 'local';
   const manualBank = data.can_select_questions === true;
-  const types = Object.keys(data.available).filter(exercise => !manualBank || localPreview || exercise === 'choice');
+  const types = Object.keys(data.available);
   const valid = rows.length > 0 && rows.every(row => Number.isInteger(row.count) && row.count > 0 && row.count <= 100 &&
     row.count <= (data.available[row.exercise] ?? 0) && (!row.question_ids || row.question_ids.length === row.count));
   const previewCount = Math.max(0, ...rows.filter(row => row.exercise === 'choice' && !row.question_ids).map(row => row.count));

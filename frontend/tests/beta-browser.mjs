@@ -81,8 +81,12 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
         case 'beta_worlds':return json(worlds);
         case 'beta_roster':return json(names);
         case 'beta_rename_student':names=names.map(n=>n.id===args.p_student?{...n,display_name:args.p_name}:n);return json(null);
-        case 'beta_assignment_editor':return json({available: {'matching-pairs':12,'count-and-match':10,'coloring-game':15},
-          can_publish:false,versions:drafts[args.p_version]??[]});
+        case 'beta_assignment_editor':return json(location.search.includes('bank-fixture') ? {
+          available:{'balloon-pop':1,'look-and-choose':1},can_select_questions:true,can_publish:false,versions:drafts[args.p_version]??[],
+        } : {available: {'matching-pairs':12,'count-and-match':10,'coloring-game':15},can_publish:false,versions:drafts[args.p_version]??[]});
+        case 'assignment_bank_questions':return json([{id,prompt:'Pick a painted balloon',
+          options:[{id:'red',label:'Red balloon',paint:{color:'red',mark:'balloon'}},{id:'blue',label:'Blue balloon'}],
+          visual:{kind:'scene',items:[{id:'star',label:'Purple star',paint:{color:'purple',mark:'star'}}]}}]);
         case 'beta_save_assignment':drafts[args.p_version]=[{revision:(drafts[args.p_version]?.length??0)+1,published:false,
           lesson_version_id:args.p_version,challenges:args.p_challenges},...(drafts[args.p_version]??[])];return json(1);
         case 'beta_results':return json([]);
@@ -183,6 +187,15 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     await image('results-ui-fixture', directory);
     await click('Reports');
     await see('Download class roster CSV');
+    await go(beta + 'auth.html?ui-fixture=1&bank-fixture=1#teacher/assignments', 'Choose from Question Bank');
+    await click('Add challenge');
+    await see('Pick a painted balloon');
+    await waitFor('document.querySelector(".assignment-bank-picker .scene-objects svg") && document.querySelector(".bank-question-options svg")', 'released bank scene and choices');
+    await value('document.querySelector(".assignment-bank-picker input[type=checkbox]").click()');
+    await click('Preview as student');
+    await waitFor('document.querySelector(".beta-panel .beta-panel .bank-question-details svg")', 'selected released bank preview');
+    await click('Save Draft');
+    await see('Version 1 saved as a draft.');
     await go(beta + 'auth.html?ui-fixture=1&admin-fixture=1#admin/teachers', 'Fixture teacher');
     await see('Connect an account');
     await click('Curriculum');

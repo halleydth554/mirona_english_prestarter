@@ -50,6 +50,7 @@ try {
     (Join-Path $mironaRepo 'backend/supabase/migrations/20261205000700_republish_archived_lesson.sql'),
     (Join-Path $mironaRepo 'backend/supabase/migrations/20261205000800_republish_release_history.sql'),
     (Join-Path $mironaRepo 'backend/supabase/migrations/20261205000900_hosted_assignment_bank_drafts.sql'),
+    (Join-Path $mironaRepo 'backend/supabase/migrations/20261206000100_released_question_bank.sql'),
     (Join-Path $PSScriptRoot 'assignment-question-bank.sql'),
     (Join-Path $PSScriptRoot 'admin-class-management.sql'),
     (Join-Path $PSScriptRoot 'student-portal.sql'),
