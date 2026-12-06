@@ -1,0 +1,48 @@
+.assigned-challenges, .beta-assigned-practice { margin-block-start: 1.4rem; }
+.assigned-challenge-list {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .8rem; list-style: none; margin: .8rem 0 0; padding: 0;
+}
+.assigned-challenge-list li { background: #fffefa; border: 1px solid #bfd4c5; border-radius: .85rem; padding: .85rem; }
+.assigned-challenge-list p { margin: .25rem 0 .65rem; }
+.assigned-challenge-list button { width: 100%; }
+.beta-assigned-practice { scroll-margin-block-start: 1rem; }
+.assigned-practice-header {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .6rem 1rem;
+}
+.assigned-practice-header h3 { font-size: clamp(1.45rem, 4vw, 2rem); line-height: 1.2; margin: 0; }
+.assigned-practice-header button { font-size: .95rem; }
+.assigned-progress {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .9rem; color: #29584b; font-weight: 700;
+}
+.assigned-progress progress { flex: 1 1 8rem; width: 100%; height: .65rem; accent-color: var(--exercise-accent); }
+.assigned-question {
+  display: grid; gap: clamp(.7rem, 2vw, 1rem); justify-items: center; text-align: center;
+}
+.assigned-question[hidden] { display: none; }
+.assigned-prompt h4 { margin: 0; font-size: clamp(1.15rem, 3.5vw, 1.65rem); line-height: 1.25; }
+.assigned-prompt .exercise-stimulus {
+  display: inline-grid; place-items: center; min-width: 1.5em; margin: .6rem 0 0;
+  padding: .05em .3em; border-radius: .25em; background: #f8edca; font-size: clamp(2.1rem, 8vw, 4rem); line-height: 1.15;
+}
+.beta-assigned-practice .exercise-visual { width: min(11rem, 100%); margin: 0 auto; border-radius: .75rem; }
+.assigned-question-art, .assigned-question .exercise-controls { width: min(100%, 34rem); }
+.assigned-question .choice-board, .assigned-question .reading {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr));
+  gap: .55rem; border: 0; padding-inline: 0;
+}
+.assigned-question .choice-board .exercise-tile { font-size: clamp(1.08rem, 4vw, 1.45rem); min-height: 3.45rem; }
+.assigned-question .balloons .exercise-tile { min-height: 4.5rem; font-size: clamp(1.55rem, 6vw, 2.1rem); }
+.assigned-question .odd-one .exercise-tile { border-radius: 1rem; }
+.assigned-question .scene-objects { list-style: none; justify-content: center; padding: 0; }
+.assigned-question .scene-objects svg, .assigned-question .scene-objects img { width: 2.8rem; height: 2.8rem; object-fit: contain; }
+.assigned-actions { display: flex; width: min(100%, 34rem); justify-content: flex-end; align-items: center; gap: .65rem; flex-wrap: wrap; }
+.assigned-actions .exercise-feedback { margin-inline-end: auto; }
+.assigned-guide h4, .assigned-result h4 { margin: 0; font-size: 1.4rem; }
+.assigned-result { text-align: center; background: #fff6db; }
+.assigned-result p { margin: .4rem 0; }
+@media (max-width: 580px) {
+  .assigned-question .choice-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .assigned-actions button { width: 100%; }
+  .assigned-question .balloons { row-gap: 1.3rem; }
+}

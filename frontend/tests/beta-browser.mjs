@@ -42,9 +42,9 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     let approvedQuestion;
     let curriculumStatus='archived';
     let videoPolicy, consent=false;
-    const practice={session_id:id,completed:false,answered:0,first_correct:0,attempts:0,total:1,question:{
+    const practice={session_id:id,completed:false,answered:0,first_correct:0,attempts:0,total:2,question:{
       ordinal:1,prompt:'Choose the picture word',imageKey:'covers/fixture.png',visual:{kind:'asset',assetId:'synthetic',alt:'Fixture picture'},
-      options:[{id:'a',label:'Tree'},{id:'b',label:'Book'}]}};
+      options:[{id:'a',label:'Van'},{id:'b',label:'Book'}]}};
     let classRequests=0;
     const recoverEmptyClassList=location.search.includes('verify-empty-classes');
     let names=Array.from({length:7},(_,i)=>({id:'learner-'+i,display_name:'Fixture learner '+(i+1),student_code:'UI-0'+(i+1),status:'active'}));
@@ -69,9 +69,11 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
           identity:{org_id:org,profile_id:id,display_name:'Trusted fixture learner',role:'student',status:'active'}});
         case 'beta_student_home':return json({class_name:'Fixture class',assignments_enabled:true,worlds});
         case 'beta_explore':return json([{id:'item-1',text:'Reviewed text'}]);
-        case 'local_assigned_challenges':return json([{revision:1,challenge:1,count:1,exercise:'look-and-choose',started:false,completed:false}]);
+        case 'local_assigned_challenges':return json([{revision:1,challenge:1,count:2,exercise:'look-and-choose',started:false,completed:false}]);
         case 'open_local_practice':return json(practice);
-        case 'answer_local_practice':return json({...practice,correct:true,completed:true,question:null,first_correct:1,answered:1,attempts:1});
+        case 'answer_local_practice':return json(args.p_ordinal===1
+          ? {...practice,correct:true,first_correct:1,answered:1,attempts:1,question:{ordinal:2,prompt:'Choose the word again',options:practice.question.options}}
+          : {...practice,correct:true,completed:true,question:null,first_correct:2,answered:2,attempts:2});
         case 'fixture.png':return new Response(Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP2sAAAAASUVORK5CYII='),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/png'}});
         case 'public_student_explore':return json([{id:'item-1',text:'Reviewed text',
           ...(location.search.includes('published-explore') && args.p_version==='version-1' ? {explore:numberExplore} : {})}]);
@@ -170,9 +172,24 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     await value('document.querySelector(".beta-assigned-practice section[aria-label]").querySelector("button").click()');
     await see('Choose the picture word');
     await waitFor('!!document.querySelector(".beta-assigned-practice img[src^=blob]")', 'assigned practice approved image');
-    await click('Tree');
+    await viewport(390, 920, true);
+    await bounds(390);
+    assert.equal(await value('getComputedStyle(document.querySelector(".assigned-question .choice-board")).display'), 'grid');
+    await value('document.querySelector(".beta-assigned-practice").scrollIntoView({block:"start"})');
+    await image('assigned-practice-390-ui-fixture', directory);
+    await click('Van');
+    await click('How to Play');
+    await click('Close Help');
+    assert.ok(await value('!!document.querySelector(".assigned-question button[aria-pressed=true]")'));
     await click('Check answer');
-    await see('1 of 1 correct on the first try');
+    await see('Nice work!');
+    await see('Choose the picture word');
+    await click('Next question');
+    await see('Choose the word again');
+    await click('Van');
+    await click('Check answer');
+    await see('2 of 2 correct on the first try');
+    await viewport(1440, 920);
     await go(beta + 'auth.html?ui-fixture=2#teacher', 'Teacher workspace');
     await see('Open My Class');
     await image('teacher-overview-ui-fixture', directory);

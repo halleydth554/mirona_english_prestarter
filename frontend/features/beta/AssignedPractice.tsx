@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { resolveTutorial } from '../../domain/tutorials';
 import type { ExerciseType, Label, Visual } from '../../domain/questions/schema';
@@ -8,6 +8,9 @@ import { ChoiceOptions, ExerciseVisual } from '../exercises/renderers';
 import { useApprovedImage } from './approved-image';
 import { useSchoolData } from './workspace-data';
 import type { SchoolWorld } from './workspace-data';
+import '../exercises/styles.css';
+import '../lesson/alphabet-review.css';
+import './assigned-practice.css';
 
 const noAsset = () => undefined;
 
@@ -29,15 +32,15 @@ export default function AssignedPractice(props: PracticeProps) {
     rpc(connection).rpc('local_assigned_challenges', { p_org: org, p_lesson: world.lesson_id }).abortSignal(signal));
   if (opened) return <ChallengeRun key={opened.revision + ':' + opened.challenge} {...props} challenge={opened}
     onClose={() => { setOpened(undefined); challenges.reload(); }} />;
-  return <section>
+  return <section className="assigned-challenges">
     <h3>Assigned Practice Challenges</h3>
     {challenges.error ? <p role="alert">Could not open your challenges. <button onClick={challenges.reload}>Try again</button></p> :
       !challenges.data ? <p role="status">Opening challenges…</p> :
       challenges.data.length === 0 ? <p>Your teacher has not assigned a challenge for this lesson yet.</p> :
-      <ul className="beta-reading">{challenges.data.map(challenge => <li key={challenge.revision + ':' + challenge.challenge}>
+      <ul className="assigned-challenge-list">{challenges.data.map(challenge => <li key={challenge.revision + ':' + challenge.challenge}>
         <strong>{title(challenge.exercise, world.lesson_slug)}</strong>
-        <p>{challenge.count} questions · Version {challenge.revision}</p>
-        <button onClick={() => setOpened(challenge)}>
+        <p>{challenge.count} {challenge.count === 1 ? 'question' : 'questions'}</p>
+        <button type="button" onClick={() => setOpened(challenge)}>
           {challenge.completed ? 'See practice result' : challenge.started ? 'Continue learning' : 'Start Challenge'}</button>
       </li>)}</ul>}
   </section>;
@@ -54,21 +57,37 @@ function ChallengeRun({ connection, org, world, resolveAsset, renderGuide, chall
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState(false);
   const [artError, setArtError] = useState(false);
+  const [review, setReview] = useState<Prompt>();
+  const playfield = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const promptHeading = useRef<HTMLHeadingElement>(null);
+  const headingId = useId();
   const lock = useRef(false);
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true });
+    playfield.current?.scrollIntoView({ block: 'start' });
+  }, []);
   const opened = useSchoolData<Practice>(started ? world.lesson_id : '', async signal => rpc(connection).rpc('open_local_practice', {
     p_org: org, p_lesson: world.lesson_id, p_revision: challenge.revision, p_challenge: challenge.challenge,
   }).abortSignal(signal));
   const view = latest ?? opened.data;
-  const question = view?.question;
+  const question = review ?? view?.question;
   const kind = challenge.exercise === 'choice' ? 'look-and-choose' : challenge.exercise;
+  const tutorial = resolveTutorial(kind, world.lesson_slug);
   const visual = question?.visual;
   const approvedImage = useApprovedImage(connection, question?.imageKey ?? undefined);
   const resolveQuestionAsset = (id: string) => question?.imageKey ? approvedImage : resolveAsset?.(id);
   const missingArt = visual?.kind === 'asset' && (artError || !resolveQuestionAsset(visual.assetId));
   const dismissGuide = () => { setShowTutorial(false); setStarted(true); };
+  useEffect(() => {
+    if (question && !showTutorial) {
+      promptHeading.current?.focus({ preventScroll: true });
+      playfield.current?.scrollIntoView({ block: 'start' });
+    }
+  }, [question?.ordinal, showTutorial]);
 
   async function submit() {
-    if (!question || !view || !option || lock.current) return;
+    if (!question || !view || !option || review || lock.current) return;
     lock.current = true; setSending(true); setFailure(false);
     const answer = queued ?? { eventId: crypto.randomUUID(), ordinal: question.ordinal, option };
     setQueued(answer);
@@ -76,40 +95,60 @@ function ChallengeRun({ connection, org, world, resolveAsset, renderGuide, chall
       const reply = await rpc(connection).rpc('answer_local_practice', { p_org: org, p_session: view.session_id,
         p_event: answer.eventId, p_ordinal: answer.ordinal, p_option: answer.option });
       if (reply.error) throw reply.error;
-      setLatest(reply.data as Practice); setQueued(undefined); setOption(''); setArtError(false);
+      const result = reply.data as Practice;
+      setLatest(result); setQueued(undefined); setArtError(false);
+      if (result.correct && !result.completed) setReview(question);
+      else setOption('');
     } catch { setFailure(true); } finally { lock.current = false; setSending(false); }
   }
 
-  return <section className="beta-assigned-practice">
-    <h3>{title(challenge.exercise, world.lesson_slug)}</h3>
-    <div className="beta-tools">
-      <button type="button" onClick={onClose}>Back to Challenges</button>
-      {!view?.completed && started && <button type="button" disabled={sending} onClick={() => setShowTutorial(true)}>How to Play</button>}
-    </div>
+  return <section ref={playfield} className="beta-assigned-practice exercise-game" data-concept={world.lesson_slug}
+    data-phase={view?.completed || review ? 'completed' : latest?.correct === false && !option ? 'retry' : 'playing'} aria-labelledby={headingId}>
+    <header className="assigned-practice-header">
+      <h3 ref={heading} tabIndex={-1} id={headingId}>{title(challenge.exercise, world.lesson_slug)}</h3>
+      <div className="exercise-toolbar">
+        <button type="button" onClick={onClose}>Back to Challenges</button>
+        {!view?.completed && started && <button type="button" disabled={sending || showTutorial} onClick={() => setShowTutorial(true)}>How to Play</button>}
+      </div>
+    </header>
+    {question && view && <div className="assigned-progress">
+      <span>Question {question.ordinal} of {view.total}</span>
+      <progress value={view.answered} max={view.total} aria-label="Questions completed" />
+    </div>}
     {showTutorial && (challenge.exercise !== 'choice' && renderGuide ?
       renderGuide({ kind, started, returning: challenge.started, onBack: onClose, onClose: dismissGuide }) :
-      <section aria-label="How to Play"><h4>How to Play</h4><p>Choose one answer, then tap Check answer.</p>
-        <button type="button" onClick={dismissGuide}>Let’s Play</button></section>)}
+      <section className="exercise-stage assigned-guide" aria-label="How to Play"><h4>How to Play</h4>
+        {challenge.exercise === 'choice' ? <p>Choose one answer, then tap Check answer.</p> :
+          <ol>{tutorial.steps.map(step => <li key={step}>{step}</li>)}</ol>}
+        <button type="button" className="exercise-primary" onClick={dismissGuide}>{started ? 'Close Help' : 'Let’s Play'}</button></section>)}
     {opened.error ? <p role="alert">Could not open this practice. <button onClick={opened.reload}>Try again</button></p> :
-      view?.completed ? <section aria-label="Practice result">
+      view?.completed ? <section className="exercise-stage assigned-result" aria-label="Practice result">
         <h4>Practice complete!</h4><p>{view.first_correct} of {view.total} correct on the first try</p>
-        <p>{view.attempts - view.total} retries</p>
+        <p>{view.attempts - view.total} {view.attempts - view.total === 1 ? 'retry' : 'retries'}</p>
       </section> :
-      question && view ? <>
-        <p>Question {question.ordinal} of {view.total}</p>
-        <h4>{typeof question.prompt === 'string' ? question.prompt : question.prompt.instruction}</h4>
-        {typeof question.prompt !== 'string' && question.prompt.text && <p>{question.prompt.text}</p>}
-        {visual && <ExerciseVisual question={{ visual, task: { kind: 'choice' } }}
-          resolveAsset={question?.imageKey || resolveAsset ? resolveQuestionAsset : noAsset} onError={() => setArtError(true)} />}
+      question && view ? <section className="exercise-stage assigned-question" key={question.ordinal} hidden={showTutorial}>
+        <header className="assigned-prompt">
+          <h4 ref={promptHeading} tabIndex={-1}>{typeof question.prompt === 'string' ? question.prompt : question.prompt.instruction}</h4>
+          {typeof question.prompt !== 'string' && question.prompt.text && <p className="exercise-stimulus">{question.prompt.text}</p>}
+        </header>
+        {visual && <div className="assigned-question-art"><ExerciseVisual question={{ visual, task: { kind: 'choice' } }}
+          resolveAsset={question?.imageKey || resolveAsset ? resolveQuestionAsset : noAsset} onError={() => setArtError(true)} /></div>}
         {missingArt &&
           <p role="alert">This picture is unavailable. Reopen the challenge to try again.</p>}
-        <fieldset disabled={sending || Boolean(queued)}>
-          <ChoiceOptions options={question.options} kind={kind} selected={option ? [option] : []} choose={setOption} />
+        <fieldset className="exercise-controls" disabled={sending || Boolean(queued) || Boolean(review)}>
+          <ChoiceOptions options={question.options} kind={kind} selected={option ? [option] : []} completed={Boolean(review)} choose={setOption} />
         </fieldset>
-        {latest?.correct !== undefined && <p role="status">{latest.correct ? 'Nice work!' : 'Try again.'}</p>}
         {failure && <p role="alert">The answer could not be saved. Try sending the same answer again.</p>}
-        <button className="auth-primary" disabled={sending || !option || missingArt}
-          onClick={() => void submit()}>{failure ? 'Retry submission' : 'Check answer'}</button>
-      </> : started && <p role="status">Opening practice…</p>}
+        <footer className="assigned-actions">
+          <div role="status" className={review || latest?.correct === false && !option ? 'exercise-feedback' : undefined}>
+            {review ? 'Nice work!' : latest?.correct === false && !option ? 'Try again.' : ''}
+          </div>
+          {review ? <button type="button" autoFocus className="exercise-primary" onClick={() => {
+            setReview(undefined); setOption('');
+          }}>Next question</button> :
+            <button type="button" className="exercise-primary" disabled={sending || !option || missingArt}
+              onClick={() => void submit()}>{failure ? 'Retry submission' : sending ? 'Checking…' : 'Check answer'}</button>}
+        </footer>
+      </section> : started && !showTutorial && <p role="status">Opening practice…</p>}
   </section>;
 }
