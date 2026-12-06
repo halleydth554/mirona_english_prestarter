@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
-import { bodyBytes, checked, chunkBytes, driveClient, googleJson, privateFile, receivedBytes, Rejected,
+import { bodyBytes, checked, checkUploadRoot, chunkBytes, driveClient, driveToken, googleJson, privateFile, receivedBytes, Rejected,
   resumableLocation, supported, uploadLength, validContainer } from './drive.ts';
 import type { DriveObject } from './drive.ts';
 
@@ -33,21 +33,30 @@ type Rpc = ReturnType<ReturnType<typeof createClient>['schema']>;
 type Context = { db: Rpc; caller: Rpc; org: string; id: string; key?: string; drive: Drive; quota: number | undefined };
 let cached: { token: string; expires: number } | undefined;
 
-async function google() {
+async function google(setup = false) {
   const client = env('MIRONA_VIDEO_GOOGLE_CLIENT_ID'), secret = env('MIRONA_VIDEO_GOOGLE_CLIENT_SECRET');
   const refresh = env('MIRONA_VIDEO_GOOGLE_REFRESH_TOKEN'), owner = env('MIRONA_VIDEO_OWNER_EMAIL').trim().toLowerCase();
   if (!client || !secret || !refresh || !owner) throw new Rejected(503, 'Google Drive setup is not complete. Ask your teacher.');
   if (!cached || cached.expires <= Date.now() + 30_000) {
     const form = new URLSearchParams({ client_id: client, client_secret: secret, refresh_token: refresh, grant_type: 'refresh_token' });
-    const response = await googleJson<{ access_token: string; expires_in: number; scope?: string }>(
-      await fetch('https://oauth2.googleapis.com/token', { method:'POST', body:form, redirect:'error', signal:AbortSignal.timeout(20_000) }));
+    const tokenReply = await fetch('https://oauth2.googleapis.com/token', {
+      method:'POST', body:form, redirect:'error', signal:AbortSignal.timeout(20_000),
+    });
+    const response = await driveToken(tokenReply, setup);
     if (!response.access_token || !Number.isFinite(response.expires_in) ||
       (response.scope && response.scope.trim() !== 'https://www.googleapis.com/auth/drive.file'))
       throw new Rejected(503, 'Drive requires the drive.file permission.');
     cached = { token: response.access_token, expires: Date.now() + 1000 * response.expires_in };
   }
   const drive = driveClient(cached.token);
-  const about = await googleJson<{ user: { emailAddress: string }; storageQuota?: { limit?: string; usage?: string } }>(await drive.about());
+  const aboutReply = await drive.about();
+  if (setup && !aboutReply.ok) {
+    if (aboutReply.status === 401 || aboutReply.status === 403) {
+      throw new Rejected(503, 'Google accepted the OAuth token but denied Drive access. Check that the Google Drive API is enabled and the school owner authorized drive.file.');
+    }
+    throw new Rejected(503, 'Google could not verify the Drive account. Retry Verify private Google Drive.');
+  }
+  const about = await googleJson<{ user: { emailAddress: string }; storageQuota?: { limit?: string; usage?: string } }>(aboutReply);
   if (about.user?.emailAddress?.toLowerCase() !== owner) throw new Rejected(503, 'The configured Drive owner could not be verified.');
   const quota = about.storageQuota?.limit ? Number(about.storageQuota.limit) - Number(about.storageQuota.usage ?? 0) : undefined;
   return { drive, quota };
@@ -77,16 +86,24 @@ async function folder(db: Rpc, org: string, drive: Drive, key: string, name: str
   return id;
 }
 
-async function rootFolder(db: Rpc, org: string, drive: Drive) {
+async function submissionsFolder(db: Rpc, org: string, drive: Drive) {
   const envName = config!.mode;
+  const selected = env('MIRONA_VIDEO_ROOT_FOLDER_ID').trim();
+  if (selected) {
+    if (!/^[A-Za-z0-9_-]{10,100}$/.test(selected)) throw new Rejected(503, 'The configured Drive folder ID is invalid.');
+    checkUploadRoot(await drive.metadata(selected));
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(envName + '/' + selected));
+    const prefix = Array.from(new Uint8Array(hash).slice(0, 16), b => b.toString(16).padStart(2,'0')).join('');
+    return { id: await folder(db, org, drive, prefix + '/submissions', 'Student Submissions', selected), prefix };
+  }
   const root = await folder(db, org, drive, envName + '/root', envName === 'local' ? 'Mirona English Pre-starter (Standalone local test)' : 'Mirona English Pre-starter (Staging)');
-  return await folder(db, org, drive, envName + '/submissions', 'Student Submissions', root);
+  return { id: await folder(db, org, drive, envName + '/submissions', 'Student Submissions', root), prefix: envName };
 }
 
 async function assignmentFolder({ db, org, drive }: Context, row: VideoRow) {
-  const root = await rootFolder(db, org, drive);
-  const classKey = config!.mode + '/class/' + row.class_id;
-  const group = await folder(db, org, drive, classKey, row.class_id, root);
+  const root = await submissionsFolder(db, org, drive);
+  const classKey = root.prefix + '/class/' + row.class_id;
+  const group = await folder(db, org, drive, classKey, row.class_id, root.id);
   const studentKey = classKey + '/' + row.student_id;
   const learner = await folder(db, org, drive, studentKey, row.student_id, group);
   const lessonKey = studentKey + '/' + row.lesson_id;
@@ -261,8 +278,8 @@ Deno.serve(async request => {
       throw new Rejected(400,'Invalid video request.');
     if (action === 'setup') {
       if (checked(await caller.rpc('video_admin',{ p_org:org })) !== true) throw new Rejected(403,'Administrator access required.');
-      const { drive } = await google();
-      await rootFolder(db,org,drive);
+      const { drive } = await google(true);
+      await submissionsFolder(db,org,drive);
       if (checked(await db.rpc('video_drive_ready',{p_org:org})) !== true)
         throw new Rejected(409,'Save the guardian consent policy before checking Drive.');
       return reply({ connected:true });

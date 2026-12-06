@@ -1,5 +1,5 @@
 const folderMime = 'application/vnd.google-apps.folder';
-export const driveFields = 'id,name,mimeType,size,parents,trashed,ownedByMe,permissions(id,role,type),videoMediaMetadata(durationMillis),appProperties,webViewLink';
+export const driveFields = 'id,name,mimeType,size,parents,trashed,ownedByMe,permissions(id,role,type),capabilities(canAddChildren),videoMediaMetadata(durationMillis),appProperties,webViewLink';
 export const supported = ['video/webm', 'video/mp4', 'video/quicktime'];
 export const chunkBytes = 1024 * 1024;
 const api = 'https://www.googleapis.com/drive/v3';
@@ -66,8 +66,18 @@ export async function bodyBytes(request: Request, limit: number) {
 export type DriveObject = {
   id: string; name: string; mimeType: string; size?: string; trashed: boolean; ownedByMe: boolean; parents?: string[];
   permissions?: { role: string; type: string }[]; appProperties?: Record<string,string>;
+  capabilities?: { canAddChildren?: boolean };
   videoMediaMetadata?: { durationMillis?: string }; webViewLink?: string;
 };
+
+export function checkUploadRoot(folder: DriveObject | null) {
+  if (!folder) {
+    throw new Rejected(503, 'The school OAuth client cannot open the configured Drive folder. Grant it access to that folder and verify again.');
+  }
+  if (folder.trashed || folder.mimeType !== folderMime || !privateFile(folder) || folder.capabilities?.canAddChildren !== true) {
+    throw new Rejected(503, 'The configured Drive folder must be private, owned by the school Drive account, and writable.');
+  }
+}
 
 export async function googleJson<T>(response: Response): Promise<T> {
   if (!response.ok) {
@@ -75,6 +85,25 @@ export async function googleJson<T>(response: Response): Promise<T> {
     throw new Rejected(503, 'Google Drive is temporarily unavailable.');
   }
   return await response.json();
+}
+
+export async function driveToken(response: Response, setup: boolean) {
+  if (setup && !response.ok) {
+    const payload = await response.json().catch(() => undefined);
+    switch (payload?.error) {
+      case 'invalid_grant':
+        throw new Rejected(503, 'Google rejected the Drive refresh token. Reconnect the school owner’s Google account and update MIRONA_VIDEO_GOOGLE_REFRESH_TOKEN using the same OAuth client.');
+      case 'invalid_client':
+      case 'deleted_client':
+      case 'unauthorized_client':
+        throw new Rejected(503, 'Google rejected the Drive OAuth client. Check that the client ID and client secret belong to the OAuth client that issued the refresh token.');
+      case 'invalid_scope':
+        throw new Rejected(503, 'Reconnect the school owner’s Google account with the drive.file permission.');
+      default:
+        throw new Rejected(503, 'Could not refresh access to Google Drive. Retry verification, then check the school’s OAuth setup.');
+    }
+  }
+  return googleJson<{ access_token: string; expires_in: number; scope?: string }>(response);
 }
 
 export function driveClient(token?: string) {

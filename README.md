@@ -80,6 +80,8 @@ Dùng OAuth client Desktop và Drive riêng cho Pre-starter theo từng môi tr�
 
 `npm run test:local:video` kiểm tra mốc trước khi đặt OAuth bằng Supabase Local thật. Nghiệm thu Drive cần clip tổng hợp và kiểm tra tải, resume, phát, tải xuống và Trash. Dọn từng bài nộp tổng hợp bằng `node backend/supabase/local/video-test.mjs trash SUBMISSION_UUID` sau khi xác minh đúng bài nộp. Trình phát tải đủ clip vào trình duyệt trước khi phát.
 
+Để dùng thư mục có sẵn, đặt `MIRONA_VIDEO_ROOT_FOLDER_ID` trong Edge Function Secrets của đúng project trên Dashboard. Nếu dùng CLI, chọn workdir không có mặc định local trong `[edge_runtime.secrets]`. OAuth client của trường cần truy cập được thư mục qua `drive.file`. Thư mục phải thuộc tài khoản Drive của trường, để riêng tư và cho phép tạo thư mục con. Khi Admin xác minh Drive, hệ thống tạo `Student Submissions` bên trong thư mục đã chọn.
+
 ## Kiểm thử và Pages
 
 ```powershell
