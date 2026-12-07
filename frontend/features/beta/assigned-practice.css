@@ -6,6 +6,8 @@
 .assigned-challenge-list li { background: #fffefa; border: 1px solid #bfd4c5; border-radius: .85rem; padding: .85rem; }
 .assigned-challenge-list p { margin: .25rem 0 .65rem; }
 .assigned-challenge-list button { width: 100%; }
+.assigned-challenge-list button + button { margin-block-start: .45rem; }
+.assigned-attempt { margin: 0; color: #29584b; font-size: .9rem; font-weight: 700; }
 .beta-assigned-practice { scroll-margin-block-start: 1rem; }
 .assigned-practice-header {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .6rem 1rem;

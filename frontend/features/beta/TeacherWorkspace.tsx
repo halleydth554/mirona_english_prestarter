@@ -12,12 +12,13 @@ import './staff-workspace.css';
 
 type StaffClass = { id: string; title: string; public_student_login: boolean };
 type Learner = { id: string; display_name: string; student_code: string | null; status: string; enrollment_id: string; login_name: string | null };
-type Challenge = { exercise: string; count: number; question_ids?: string[] };
+type Challenge = { exercise: string; count: number; question_ids?: string[]; attempt_limit?: number | null };
 type PreviewQuestion = { id: string; prompt: string; options: { id: string; label: string }[] };
 type Version = { revision: number; published: boolean; lesson_version_id: string; challenges: Challenge[] };
 type Teaching = { available: Record<string, number>; can_publish: boolean; can_select_questions?: boolean; versions: Version[] };
 type Result = { session_id: string; display_name: string; lesson: string; started_at: string; completed_at: string | null;
-  attempts: number; first_correct: number; assignment_revision?: number; challenge?: number; retries?: number };
+  attempts: number; first_correct: number; assignment_revision?: number; challenge?: number; challenge_attempt?: number; retries?: number };
+const maxAttemptLimit = 2_147_483_647;
 const exerciseName = (value: string) => value === 'choice' ? 'Multiple choice' : value.replaceAll('-', ' ').replace(/^./, letter => letter.toUpperCase());
 
 const commonPages = [['overview', 'Overview'], ['classes', 'My Class'], ['lessons', 'Lessons'],
@@ -306,13 +307,13 @@ function ClassResults({ group, org, connection, exportReport }: { group: string;
     {results.error ? <p role="alert">Class results could not be loaded. <button type="button" onClick={results.reload}>Try again</button></p> : !results.data ? <p role="status">Opening results…</p> :
       results.data.length ? <>
         {exportReport && <button type="button" onClick={() => download([
-          ['Learner', 'Lesson', 'Assignment version', 'Challenge', 'First try', 'Retries', 'Started'],
+          ['Learner', 'Lesson', 'Assignment version', 'Challenge', 'Attempt', 'First try', 'Retries', 'Started'],
           ...(results.data ?? []).map(row => [row.display_name, row.lesson, String(row.assignment_revision ?? ''), String(row.challenge ?? ''),
-            percent(row), String(row.retries ?? ''), row.started_at]),
+            String(row.challenge_attempt ?? ''), percent(row), String(row.retries ?? ''), row.started_at]),
         ], 'mirona-class-results.csv')}>Download results CSV</button>}
         <ul className="beta-reading">{results.data.map(row => <li key={row.session_id}>
           <strong>{row.display_name}</strong> · {row.lesson}<p>{row.completed_at ? 'Completed' : 'In progress'} · First try {percent(row)}</p>
-          {row.assignment_revision && <p>Assignment v{row.assignment_revision} · Challenge {row.challenge} · {row.retries} retries</p>}
+          {row.assignment_revision && <p>Assignment v{row.assignment_revision} · Challenge {row.challenge} · Attempt {row.challenge_attempt ?? 1} · {row.retries} retries</p>}
           <small>{new Date(row.started_at).toLocaleDateString()}</small>
         </li>)}</ul>
       </> : <p>No reviewed school results are available for this class.</p>}
@@ -452,7 +453,8 @@ function AssignmentForm({ data, connection, org, group, world, onSave }: {
   const manualBank = data.can_select_questions === true;
   const types = Object.keys(data.available);
   const valid = rows.length > 0 && rows.every(row => Number.isInteger(row.count) && row.count > 0 && row.count <= 100 &&
-    row.count <= (data.available[row.exercise] ?? 0) && (!row.question_ids || row.question_ids.length === row.count));
+    row.count <= (data.available[row.exercise] ?? 0) && (!row.question_ids || row.question_ids.length === row.count) &&
+    (row.attempt_limit == null || Number.isInteger(row.attempt_limit) && row.attempt_limit >= 1 && row.attempt_limit <= maxAttemptLimit));
   const previewCount = Math.max(0, ...rows.filter(row => row.exercise === 'choice' && !row.question_ids).map(row => row.count));
   const sampleCount = localPreview && preview && valid ? previewCount : 0;
   const sample = useSchoolData<PreviewQuestion[]>(sampleCount ? String(sampleCount) : '', async signal => rpc(connection)
@@ -478,9 +480,16 @@ function AssignmentForm({ data, connection, org, group, world, onSave }: {
       <label>Exercise<select value={row.exercise} onChange={event => update(index, row.question_ids ?
         { exercise: event.target.value, count: 0, question_ids: [] } : { exercise: event.target.value })}>
         {[...new Set([row.exercise, ...types])].map(type => <option key={type} value={type}>{exerciseName(type)}</option>)}</select></label>
+      <label>Attempts allowed<select name="attempt-policy" value={row.attempt_limit === null ? 'unlimited' : 'limit'}
+        onChange={event => update(index, { attempt_limit: event.target.value === 'unlimited' ? null : 1 })}>
+        <option value="limit">Set a limit</option><option value="unlimited">Unlimited</option>
+      </select></label>
+      {row.attempt_limit !== null && <label>Maximum attempts<input type="number" name="attempt-limit" min={1} max={maxAttemptLimit} step={1}
+        value={row.attempt_limit === 0 ? '' : row.attempt_limit ?? 1}
+        onChange={event => update(index, { attempt_limit: Number(event.target.value) })} /></label>}
       {row.question_ids ? <AssignmentQuestionPicker key={row.exercise} connection={connection} org={org} group={group}
         version={world.version_id} exercise={row.exercise} selected={row.question_ids} onSelect={ids => chooseQuestions(index, ids)} /> : <>
-        <label>Questions<input type="number" min={1} max={100} value={row.count || ''} onChange={event => update(index, { count: Number(event.target.value) })} /></label>
+        <label>Questions<input type="number" name="question-count" min={1} max={100} value={row.count || ''} onChange={event => update(index, { count: Number(event.target.value) })} /></label>
         <p>{data.available[row.exercise] ?? 0} eligible questions</p>
         {manualBank && <button type="button" onClick={() => chooseQuestions(index, [])}>Choose specific questions</button>}
       </>}
@@ -502,7 +511,8 @@ function AssignmentForm({ data, connection, org, group, world, onSave }: {
       <p>This lesson isn’t enabled for publishing in the local setup.</p>}
     {message && <p role="alert">{message}</p>}
     {preview && <section className="beta-panel"><h3>Assignment preview</h3>
-      <ol>{rows.map((row, i) => <li key={i}>{exerciseName(row.exercise)} · {row.count} {row.count === 1 ? 'question' : 'questions'}
+      <ol>{rows.map((row, i) => <li key={i}>{exerciseName(row.exercise)} · {row.count} {row.count === 1 ? 'question' : 'questions'} · {
+        row.attempt_limit === null ? 'Unlimited attempts' : (row.attempt_limit ?? 1) + ((row.attempt_limit ?? 1) === 1 ? ' attempt' : ' attempts')}
         {row.question_ids && <SelectedQuestionPreview connection={connection} org={org} group={group} version={world.version_id}
           exercise={row.exercise} selected={row.question_ids} />}
       </li>)}</ol>

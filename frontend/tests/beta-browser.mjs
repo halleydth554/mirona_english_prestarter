@@ -80,9 +80,13 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
         case 'resume':return json({id,offset:0,status:'uploading'});
         case 'chunk':videoSubmitted=true;return json({id,offset:init.body.size,status:'submitted'});
         case 'beta_explore':return json([{id:'item-1',text:'Reviewed text'}]);
-        case 'local_assigned_challenges':return json([{revision:1,challenge:1,count:2,exercise:'look-and-choose',started:false,completed:false}]);
-        case 'open_local_practice':return json(practice);
-        case 'answer_local_practice':return json(args.p_ordinal===1
+        case 'local_assigned_challenges':return json([{revision:1,challenge:1,count:2,exercise:'look-and-choose',
+          started:false,completed:false,attempt_no:1,attempt_limit:2,can_retake:true}]);
+        case 'open_local_practice':return json(args.p_attempt===2
+          ? {...practice,session_id:'second-attempt-fixture',total:1,question:{...practice.question,prompt:'Choose the picture word again'}} : practice);
+        case 'answer_local_practice':return json(args.p_session==='second-attempt-fixture'
+          ? {...practice,correct:true,completed:true,question:null,total:1,first_correct:1,answered:1,attempts:1}
+          : args.p_ordinal===1
           ? {...practice,correct:true,first_correct:1,answered:1,attempts:1,question:{ordinal:2,prompt:'Choose the word again',options:practice.question.options}}
           : {...practice,correct:true,completed:true,question:null,first_correct:2,answered:2,attempts:2});
         case 'fixture.png':return new Response(Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP2sAAAAASUVORK5CYII='),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/png'}});
@@ -210,6 +214,14 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     await click('Van');
     await click('Check answer');
     await see('2 of 2 correct on the first try');
+    await click('Try again', '.assigned-result button');
+    await see('Attempt 2 of 2');
+    await see('Choose the picture word again');
+    await waitFor('!!document.querySelector(".beta-assigned-practice img[src^=blob]")', 'retake approved image');
+    await click('Van');
+    await click('Check answer');
+    await see('1 of 1 correct on the first try');
+    assert.ok(await value('!document.querySelector(".assigned-result button")'));
     await viewport(1440, 920);
     await go(beta + 'auth.html?ui-fixture=2#teacher', 'Teacher workspace');
     await see('Open My Class');
@@ -229,7 +241,7 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
         JSON.stringify('lesson-' + i), 'assignment configuration for the selected fixture lesson');
       await click('Add challenge');
       await choose('.beta-panel fieldset select', exercise);
-      await fill('.beta-panel input[type=number]', '3');
+      await fill('.beta-panel input[name=question-count]', '3');
       await image('builder-' + (i + 1) + '-ui-fixture', directory);
       await click('Duplicate', '.beta-panel fieldset fieldset button');
       await waitFor('document.querySelectorAll(".beta-panel fieldset fieldset").length === 2', 'duplicated challenge');
@@ -239,7 +251,7 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
       await see('3 questions');
       await image('preview-ui-fixture', directory);
       await click('Save Draft');
-      await waitFor('document.querySelector(".beta-panel details")?.textContent.includes("Version 1 · Draft") && document.querySelector(".beta-panel input[type=number]")?.value === "3"', 'saved draft and version history');
+      await waitFor('document.querySelector(".beta-panel details")?.textContent.includes("Version 1 · Draft") && document.querySelector(".beta-panel input[name=question-count]")?.value === "3"', 'saved draft and version history');
       await value('document.querySelector(".beta-panel details summary").click()');
       await see('Version 1 · Draft');
       assert.ok(await value('Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="Publish Changes").disabled'));
@@ -255,10 +267,12 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     await see('Pick a painted balloon');
     await waitFor('!!document.querySelector(".assignment-bank-picker .scene-objects svg") && !!document.querySelector(".bank-question-options svg")', 'released bank scene and choices');
     await value('document.querySelector(".assignment-bank-picker input[type=checkbox]").click()');
+    await choose('select[name=attempt-policy]', 'unlimited');
     await click('Preview as student');
     await waitFor('!!document.querySelector(".beta-panel .beta-panel .bank-question-details svg")', 'selected released bank preview');
     await click('Save Draft');
     await see('Version 1 saved as a draft.');
+    await waitFor('document.querySelector("select[name=attempt-policy]")?.value==="unlimited"', 'saved unlimited attempt policy');
     await click('Video Submission activity', 'summary');
     await see('Ask an administrator to save the guardian consent policy');
     assert.ok(await value('document.querySelector(".video-panel button[value=publish]").disabled'));

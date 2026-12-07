@@ -167,6 +167,7 @@ if (review) {
     assert.equal(run.question.ordinal, 1);
     assert.equal(Object.hasOwn(run.question, 'correctOption'), false);
     assert.deepEqual(data(await api(studentA).rpc('open_local_practice', args), 'Resume practice'), run);
+    assert.deepEqual(data(await api(studentA).rpc('open_local_practice', { ...args, p_attempt: 1 }), 'Resume exact attempt'), run);
     const newer = await saveAssignment(world, true, 1);
     assert.ok((await api(studentB).rpc('open_local_practice', args)).error, 'A superseded revision was opened without a prior run.');
     assert.deepEqual(data(await api(studentA).rpc('open_local_practice', args), 'Resume older revision'), run);

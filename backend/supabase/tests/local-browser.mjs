@@ -173,7 +173,7 @@ try {
         JSON.stringify(activeLesson), 'assignment configuration for the selected lesson');
       if (!(await teacher.value('[...document.querySelectorAll("[data-lesson] > fieldset legend")].some(legend => legend.textContent.startsWith("Challenge "))'))) {
         await teacher.click('Add challenge');
-        await teacher.wait('!!document.querySelector(".assignment-bank-picker, [data-lesson] input[type=number]")', 'challenge form visible');
+        await teacher.wait('!!document.querySelector(".assignment-bank-picker, [data-lesson] input[name=question-count]")', 'challenge form visible');
       }
       if (await teacher.value('!!document.querySelector(".assignment-bank-picker") && '
         + '!document.querySelector(".assignment-bank-picker input:checked")')) {

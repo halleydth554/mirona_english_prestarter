@@ -140,16 +140,22 @@ savepoint hosted_playback;
 insert into beta_gate(org_id,assignments_enabled) values(id(1),true);
 set local role authenticated;
 do $$
-declare state jsonb; target_session uuid; challenges jsonb;
+declare state jsonb; target_session uuid; second_session uuid; challenges jsonb;
 begin
   perform assignment_bank_test.claim(11);
   if (mirona_api.beta_assignment_editor(id(1),id(31),id(45))->>'can_publish') is distinct from 'true' then
     raise exception 'Hosted teacher did not get release access'; end if;
-  challenges := '[{"exercise":"balloon-pop","count":1}]';
+  challenges := '[{"exercise":"balloon-pop","count":1,"attempt_limit":2},
+    {"exercise":"balloon-pop","count":1,"attempt_limit":null}]';
   begin
     perform mirona_api.beta_save_assignment(id(1),id(32),id(45),0,challenges,true);
     raise exception 'Teacher published for another class';
   exception when insufficient_privilege then null; end;
+  begin
+    perform mirona_api.beta_save_assignment(id(1),id(31),id(45),1,
+      '[{"exercise":"balloon-pop","count":1,"attempt_limit":0}]',true);
+    raise exception 'Teacher saved a nonpositive attempt limit';
+  exception when invalid_parameter_value then null; end;
   if mirona_api.beta_save_assignment(id(1),id(31),id(45),1,challenges,true) <> 2 then
     raise exception 'Hosted publication did not save a revision'; end if;
 
@@ -168,6 +174,10 @@ begin
   if state#>>'{question,prompt,instruction}' is distinct from 'Choose the balloon'
     or state::text like '%correctOption%' or state::text not like '%"paint"%' then
     raise exception 'Hosted playback returned the wrong question or data'; end if;
+  begin
+    perform mirona_api.open_local_practice(id(1),id(43),2,1,2);
+    raise exception 'Learner opened a retake before completing the first attempt';
+  exception when insufficient_privilege then null; end;
   state:=mirona_api.answer_local_practice(id(1),target_session,id(93),1,'b');
   if state->>'correct' is distinct from 'false' then raise exception 'Wrong hosted answer received credit'; end if;
   state:=mirona_api.answer_local_practice(id(1),target_session,id(94),1,'a');
@@ -175,8 +185,31 @@ begin
     raise exception 'Hosted scoring did not complete'; end if;
   state:=mirona_api.answer_local_practice(id(1),target_session,id(94),1,'a');
   if state->>'attempts' is distinct from '2' then raise exception 'Hosted retry duplicated the answer'; end if;
+  if mirona_api.local_assigned_challenges(id(1),id(43))#>>'{0,can_retake}' is distinct from 'true' then
+    raise exception 'Learner did not see the available retake'; end if;
+  state:=mirona_api.open_local_practice(id(1),id(43),2,1,2);
+  second_session:=(state->>'session_id')::uuid;
+  if second_session is not distinct from target_session or state->>'answered' is distinct from '0' or
+    mirona_api.open_local_practice(id(1),id(43),2,1,2)->>'session_id' is distinct from second_session::text then
+    raise exception 'Retake did not create a distinct, resumable session'; end if;
+  perform mirona_api.answer_local_practice(id(1),second_session,id(95),1,'a');
+  if mirona_api.local_assigned_challenges(id(1),id(43))#>>'{0,can_retake}' is distinct from 'false' then
+    raise exception 'Exhausted retake remained available'; end if;
+  begin
+    perform mirona_api.open_local_practice(id(1),id(43),2,1,3);
+    raise exception 'Learner exceeded attempt limit';
+  exception when insufficient_privilege then null; end;
+  for attempt in 1..3 loop
+    state:=mirona_api.open_local_practice(id(1),id(43),2,2,attempt);
+    perform mirona_api.answer_local_practice(id(1),(state->>'session_id')::uuid,gen_random_uuid(),1,'a');
+  end loop;
+  if mirona_api.local_assigned_challenges(id(1),id(43))#>>'{1,can_retake}' is distinct from 'true' then
+    raise exception 'Unlimited retake was capped'; end if;
   perform assignment_bank_test.claim(11);
-  if mirona_api.beta_results(id(1),id(31))->0->>'retries' is distinct from '1' then
+  if not exists(select 1 from jsonb_array_elements(mirona_api.beta_results(id(1),id(31))) r
+    where r->>'session_id'=target_session::text and r->>'retries'='1' and r->>'challenge_attempt'='1') or
+    not exists(select 1 from jsonb_array_elements(mirona_api.beta_results(id(1),id(31))) r
+    where r->>'session_id'=second_session::text and r->>'challenge_attempt'='2') then
     raise exception 'Hosted score did not appear in Teacher results'; end if;
 end $$;
 reset role;
@@ -247,6 +280,10 @@ begin
   state := mirona_api.answer_local_practice(id(1),session_id,id(82),2,'1');
   if (state->>'completed') is distinct from 'true' or (state->>'first_correct') is distinct from '1'
     or (state->>'attempts') is distinct from '3' then raise exception 'Score or retry count is incorrect'; end if;
+  begin
+    perform mirona_api.open_local_practice(id(1),id(43),2,1,2);
+    raise exception 'Existing assignment did not retain its one-attempt limit';
+  exception when insufficient_privilege then null; end;
   perform assignment_bank_test.claim(11);
   if (mirona_api.beta_results(id(1),id(31))->0->>'retries') is distinct from '1' then
     raise exception 'Teacher results do not include the completed challenge'; end if;
