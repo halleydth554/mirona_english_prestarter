@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'backend/supabase/migrations/20261206000900_republish_hosted_assignment_lessons.sql'
+      - 'frontend/features/auth/student-portal.tsx'
   workflow_dispatch:
     inputs:
       publish:
@@ -31,11 +31,11 @@ jobs:
       - run: npm test
       - run: npm run build
       - name: Validate approved staging connection
-        # Only the approved Curriculum release can publish through a push.
+        # Only the approved student portal release can publish through a push.
         if: >-
           github.ref == 'refs/heads/main' &&
           ((github.event_name == 'workflow_dispatch' && inputs.publish) ||
-          (github.event_name == 'push' && github.event.before == 'ba340915d4c8f3c34ee1c9fbb32236560c4023b0'))
+          (github.event_name == 'push' && github.event.before == '873bb4f2be1e15468714148c06d6afb58574f482'))
         env:
           MIRONA_HOSTED_AUTH_CONFIG: ${{ vars.MIRONA_HOSTED_AUTH_CONFIG }}
         run: node frontend/scripts/verify-pages.mjs --configure-hosted
@@ -47,7 +47,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'workflow_dispatch' && inputs.publish) ||
-      (github.event_name == 'push' && github.event.before == 'ba340915d4c8f3c34ee1c9fbb32236560c4023b0'))
+      (github.event_name == 'push' && github.event.before == '873bb4f2be1e15468714148c06d6afb58574f482'))
     needs: build
     runs-on: ubuntu-latest
     permissions:

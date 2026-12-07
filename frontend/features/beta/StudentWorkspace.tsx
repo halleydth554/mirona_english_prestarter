@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { publicStudentRequest, rpc } from '../auth/client';
 import type { Connection } from '../auth/client';
-import milo from '../../assets/mascot/milo.svg';
 import { AudioControl } from '../../design/audio-button';
 import { cue } from '../../domain/audio';
 import { browserAudio } from '../../services/audio';
@@ -60,8 +59,8 @@ function Cover({ connection, world }: { connection: Connection; world: SchoolWor
 type Access = ({ kind: 'trusted' } & SchoolWorkspaceProps) |
   { kind: 'basic'; learner: BasicLearner; connection: Connection | undefined };
 
-export default function StudentWorkspace({ access, logout, online, saveLesson }: {
-  access: Access; logout: () => void; online: boolean; saveLesson?: (slug: string) => void;
+export default function StudentWorkspace({ access, online, saveLesson }: {
+  access: Access; online: boolean; saveLesson?: (slug: string) => void;
 }) {
   const { connection } = access;
   const org = access.kind === 'trusted' ? access.identity.org_id : '';
@@ -92,11 +91,7 @@ export default function StudentWorkspace({ access, logout, online, saveLesson }:
   return <div className="beta-workspace">
     <header className="beta-welcome"><div><h1>Hello, {access.kind === 'trusted' ? access.identity.display_name : access.learner.name}!</h1>
       <p>{access.kind === 'basic' ? 'Class: ' + access.learner.group.title : home.data?.class_name && 'Class: ' + home.data.class_name}</p></div>
-      <details><summary><img src={milo} alt="" /> My account</summary>
-        <a href="#student">Home</a>{' '}
-        <button type="button" onClick={() => { audio.stop(); logout(); }}>Switch Student</button>{' '}
-        <button type="button" onClick={() => { audio.stop(); logout(); }}>Log out</button>
-      </details></header>
+    </header>
     {!online && <p role="status">You’re offline. You can open lessons saved on this device.</p>}
     {access.kind === 'basic' && online && <p>Ask your teacher for a private link to open schoolwork on this device.</p>}
     {home.error ? <p role="alert">We could not load your learning worlds. <button onClick={home.reload}>Try again</button></p> :

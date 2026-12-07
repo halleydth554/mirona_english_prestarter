@@ -213,6 +213,7 @@ try {
 
   let student = await browser('student-01', 390);
   await student.go(origin + '/', 'Ready to learn?');
+  await student.click('Basic Practice');
   await student.wait('!document.querySelector("fieldset")?.disabled && document.querySelector("select")?.selectedOptions[0]?.text==="G1 01"', 'public login classes');
   await student.picture('student-login-mobile');
   await student.fill('input[name=name]', '  Student   01 ');
@@ -224,7 +225,8 @@ try {
   await student.see('You\u2019re offline.');
   await student.see(review ? 'Explore A–Z' : 'A is for apple');
   await student.call('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-  await student.go(await issued(1), 'Set up this device');
+  const firstLink = await issued(1);
+  await student.go(firstLink, 'Set up this device');
   await student.click('Open schoolwork');
   await student.see('Hello, Student 01!');
   await student.see('My Learning Worlds');
@@ -232,7 +234,12 @@ try {
   student = await browser('student-01', 390);
   await student.go(origin + '/', 'My Learning Worlds');
   await student.see('Hello, Student 01!');
+  assert.ok(await student.value('!document.querySelector(".beta-welcome button")'));
   await student.picture('trusted-home-after-restart');
+  await student.go(firstLink, 'Set up this device');
+  await student.click('Open schoolwork');
+  await student.see('This link could not be opened.');
+  await student.see('Hello, Student 01!');
   await student.call('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
   await student.see('You\u2019re offline.');
   assert.ok(await student.value('!document.body.innerText.includes("Hello, Student 01!")'), 'Offline mode kept a private view.');
@@ -276,11 +283,6 @@ try {
     await student.click('Open lesson', '.beta-worlds article:nth-child(3) a');
     await student.see('This is red');
   }
-  await student.value('document.querySelector(".beta-welcome summary").click()');
-  await student.click('Switch Student');
-  await student.see('Ready to learn?');
-  assert.ok(await student.value('!document.body.innerText.includes("Hello, Student 01!")'));
-
   const other = await browser('student-02', 390);
   await other.go(await issued(2), 'Set up this device');
   await other.value('document.querySelector(".student-entry input[type=checkbox]").click()');

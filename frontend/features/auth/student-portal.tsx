@@ -12,7 +12,7 @@ import '../beta/beta.css';
 import './student.css';
 
 type Group = BasicLearner['group'];
-type PortalSession = { status: 'checking' | 'unidentified' | 'expired' | 'revoked' | 'unavailable' | 'logged-out' } |
+type PortalSession = { status: 'checking' | 'unidentified' | 'expired' | 'revoked' | 'unavailable' } |
   { status: 'active'; identity: Identity; expiresAt: number };
 const rememberKey = 'mirona-v2:basic-learner';
 const generic = 'Please check your name and class, or ask your teacher for help.';
@@ -177,37 +177,33 @@ function StudentPortal() {
     if (!connection || busy || !token || !online) return;
     setBusy(true); setFailure('');
     try {
+      const reply = await studentAuthRequest(connection, { action: 'activate-device', token });
+      if (!reply.ok) throw new Error('Sign-in unsuccessful.');
+      setSession({ status: 'checking' });
       await closeSession(connection);
       saveBasic(undefined); setBasic(undefined);
-      await installStudentSession(connection, await studentAuthRequest(connection, { action: 'activate-device', token }), remember);
-      setSession({ status: 'checking' });
+      await installStudentSession(connection, reply, remember);
       history.replaceState(null, '', '#student');
     } catch {
-      setSession({ status: 'unidentified' });
       setFailure('This link could not be opened. Please ask your teacher for a new link.');
     } finally { setToken(undefined); setBusy(false); }
-  }
-
-  async function logout() {
-    setBusy(true); setFailure(''); setSession({ status: 'logged-out' }); setBasic(undefined); saveBasic(undefined);
-    history.replaceState(null, '', location.pathname + location.search);
-    try {
-      if (connection && !await closeSession(connection))
-        setFailure('Signed out on this device. Ask your teacher to close school access if this is a shared device.');
-    } finally { setBusy(false); }
   }
 
   const trusted = online && !busy && session.status === 'active' && session.expiresAt > Date.now() ? session.identity : undefined;
   const waitingForClasses = token === undefined && connection &&
     (session.status === 'checking' || groups === undefined);
   return <section className="auth-card beta-card student-portal">
-    <header className="auth-brand"><img src={mark} width="46" height="46" alt="" /><span>Mirona English Pre-starter</span>
-      <a className="staff-sign-in" href="./auth.html#teacher">Teacher / Admin Login</a></header>
-    {token === undefined && trusted ? <StudentWorkspace key={trusted.profile_id} online={online}
-      access={{ kind: 'trusted', identity: trusted, connection: connection! }} logout={() => void logout()} /> :
+    <header className="auth-brand"><img src={mark} width="46" height="46" alt="" /><span>Mirona English Pre-starter</span></header>
+    {token === undefined && trusted ? <>
+      {failure && <p role="alert">{failure}</p>}
+      <StudentWorkspace key={trusted.profile_id} online={online}
+        access={{ kind: 'trusted', identity: trusted, connection: connection! }} />
+    </> :
       token === undefined && basic && !busy && (session.status !== 'checking' || !online) ?
-        <StudentWorkspace key={basic.id} online={online} access={{ kind: 'basic', learner: basic, connection }} saveLesson={saveLesson}
-          logout={() => void logout()} /> :
+        <>
+          {failure && <p role="alert">{failure}</p>}
+          <StudentWorkspace key={basic.id} online={online} access={{ kind: 'basic', learner: basic, connection }} saveLesson={saveLesson} />
+        </> :
       <div className="student-entry">
         <img className="student-milo" src={milo} alt="Milo" />
         <div>
@@ -217,21 +213,24 @@ function StudentPortal() {
             <label className="beta-remember"><input type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)} disabled={busy} /> Remember this device</label>
             <button className="auth-primary" disabled={!online || !connection || busy || !/^[a-f0-9]{64}$/.test(token)}
               onClick={() => void activate()}>{busy ? 'Opening…' : 'Open schoolwork'}</button>
-            <button type="button" disabled={busy} onClick={() => setToken(undefined)}>Back to sign-in</button>
+            <button type="button" disabled={busy} onClick={() => setToken(undefined)}>Back to home</button>
           </> : <>
-            <p>Tell Milo your name and class to start learning.</p>
-            <form onSubmit={event => void submit(event)}>
-              <fieldset disabled={!online || busy || !groups?.length || session.status === 'checking'}>
-                <label>Your name <span lang="vi">Tên của con</span><input autoComplete="off" name="name" required maxLength={80} /></label>
-                <label>Your class <span lang="vi">Lớp của con</span><select name="class" required key={groups?.length ?? 0}>
-                  {groups?.length !== 1 && <option value="">Choose your class</option>}
-                  {groups?.map(group => <option key={group.id} value={group.id}>{group.title}</option>)}</select></label>
-                <label className="beta-remember"><input type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)} /> Remember me</label>
-              </fieldset>
-              <button className="auth-primary" disabled={!online || busy || !groups?.length || session.status === 'checking'}>
-                {busy ? 'Opening…' : 'Let’s Go'}</button>
-            </form>
-            <p className="student-help">Need help? Ask your teacher or a grown-up.</p>
+            <p>Open the private link from your teacher to do your assigned schoolwork. If you already set up this browser and need access again, ask your teacher for a new link.</p>
+            <details>
+              <summary>Basic Practice</summary>
+              <p>Enter your name and class to open practice lessons.</p>
+              <form onSubmit={event => void submit(event)}>
+                <fieldset disabled={!online || busy || !groups?.length || session.status === 'checking'}>
+                  <label>Your name <span lang="vi">Tên của con</span><input autoComplete="off" name="name" required maxLength={80} /></label>
+                  <label>Your class <span lang="vi">Lớp của con</span><select name="class" required key={groups?.length ?? 0}>
+                    {groups?.length !== 1 && <option value="">Choose your class</option>}
+                    {groups?.map(group => <option key={group.id} value={group.id}>{group.title}</option>)}</select></label>
+                  <label className="beta-remember"><input type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)} /> Remember me</label>
+                </fieldset>
+                <button className="auth-primary" disabled={!online || busy || !groups?.length || session.status === 'checking'}>
+                  {busy ? 'Opening…' : 'Start practice'}</button>
+              </form>
+            </details>
           </>}
           {failure && <p role="alert">{failure}</p>}
           {!online ? <p role="status">You’re offline. Connect to the internet to open schoolwork.</p> :

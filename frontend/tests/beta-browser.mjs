@@ -10,11 +10,12 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     await viewport(width, 920, width <= 390);
     await go(beta, 'School sign-in is unavailable');
     await bounds(width);
+    await click('Basic Practice', 'summary');
     await see('Your name');
     assert.ok(await value('document.querySelector("fieldset").disabled && !document.body.innerText.includes("Student code")'));
     if (width === 390 || width === 1440) await image('student-login-' + width, directory);
   }
-  assert.ok(await value('document.querySelector(".staff-sign-in").href.endsWith("/mirona_english_prestarter/auth.html#teacher")'));
+  assert.ok(await value('!document.querySelector(".student-portal a[href*=\"auth.html\"]")'));
   await go(beta + 'auth.html#teacher', 'Teacher Login');
   await image('teacher-login-1440', directory);
   const { identifier } = await rpc('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
@@ -148,14 +149,16 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     await click('Check again');
     await waitFor('!document.querySelector("fieldset").disabled', 'student sign-in recovers when a class opens');
     const fixture = beta + '?ui-fixture=1';
-    await go(fixture, 'Your name');
+    await go(fixture, 'Ready to learn?');
+    assert.ok(await value('!document.querySelector(".student-entry details").open'));
+    await click('Basic Practice', 'summary');
     await waitFor('!document.querySelector("fieldset").disabled', 'school connection');
     await viewport(1440, 920);
     await image('student-login-1440-ui-fixture', directory);
     await viewport(390, 920, true);
     await image('student-login-390-ui-fixture', directory);
     await fill('input[name=name]', '  Fixture   learner ');
-    await click('Let’s Go');
+    await click('Start practice');
     await see('My Learning Worlds');
     await see('Hello, Fixture learner!');
     await see('Class: Fixture class');
@@ -175,13 +178,15 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     await value('delete navigator.onLine; window.dispatchEvent(new Event("online")); true');
     await go(fixture, 'My Learning Worlds');
     await see('Continue Number Express');
-    await value('document.querySelector(".beta-welcome summary").click()');
-    await click('Switch Student');
-    await waitFor('!document.querySelector("fieldset").disabled', 'student switch');
-    assert.ok(await value('!localStorage.getItem("mirona-v2:basic-learner")'));
+    assert.ok(await value('!document.querySelector(".beta-welcome button")'));
+    await value('localStorage.removeItem("mirona-v2:basic-learner")');
+    await rpc('Page.reload');
+    await see('Ready to learn?');
+    await click('Basic Practice', 'summary');
+    await waitFor('!document.querySelector("fieldset").disabled', 'Basic Practice available after clearing browser data');
     await fill('input[name=name]', 'Another learner');
     await value('document.querySelector("input[type=checkbox]").click()');
-    await click('Let’s Go');
+    await click('Start practice');
     await see('Hello, Another learner!');
     assert.ok(await value('!localStorage.getItem("mirona-v2:basic-learner") && sessionStorage.getItem("mirona-v2:basic-learner")'));
     await go(beta + '?ui-fixture=1&published-explore=1#student/lessons/number-express', 'Number Library');
@@ -193,6 +198,7 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     assert.equal(await value('location.hash'), '');
     assert.equal(await value('document.querySelector(".student-entry button").disabled'), true);
     await go(beta + '?ui-fixture=1&trusted-fixture=1#student/lessons/alphabet-island', 'Start Challenge');
+    assert.ok(await value('!Array.from(document.querySelectorAll("a, button")).some(control => /^(Teacher \\/ Admin Login|Switch Student|Log out)$/.test(control.textContent.trim()))'));
     await see('Say the words on video');
     await waitFor('!!document.querySelector(".video-panel input[type=file]")', 'video file picker');
     await value(`(() => {
@@ -356,5 +362,5 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
   } finally {
     await rpc('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   }
-  console.log('PASS Beta login, Basic Practice restore/switch/offline, activation routing, and staff draft forms. Synthetic browser UI fixtures, no Supabase acceptance.');
+  console.log('PASS Beta entry, Basic Practice restore and offline use, activation routing, and staff draft forms. Synthetic browser UI fixtures, no Supabase acceptance.');
 }
