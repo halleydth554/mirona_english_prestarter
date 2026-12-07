@@ -211,6 +211,12 @@ begin
     not exists(select 1 from jsonb_array_elements(mirona_api.beta_results(id(1),id(31))) r
     where r->>'session_id'=second_session::text and r->>'challenge_attempt'='2') then
     raise exception 'Hosted score did not appear in Teacher results'; end if;
+  perform assignment_bank_test.claim(13);
+  perform set_config('request.jwt.claims', (current_setting('request.jwt.claims')::jsonb || '{"aal":"aal2"}')::text, true);
+  perform mirona_api.release_lesson(id(1),id(45),'archive');
+  perform mirona_api.release_lesson(id(1),id(45),'republish');
+  if not exists(select 1 from mirona_api.published_catalog(id(1)) where version_id=id(45)) then
+    raise exception 'Republishing did not restore the hosted lesson with an assignment activity'; end if;
 end $$;
 reset role;
 rollback to hosted_playback;

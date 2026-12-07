@@ -2,6 +2,10 @@ name: Mirona English Pre-starter Pages
 
 on:
   pull_request:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/supabase/migrations/20261206000900_republish_hosted_assignment_lessons.sql'
   workflow_dispatch:
     inputs:
       publish:
@@ -27,7 +31,11 @@ jobs:
       - run: npm test
       - run: npm run build
       - name: Validate approved staging connection
-        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+        # Only the approved Curriculum release can publish through a push.
+        if: >-
+          github.ref == 'refs/heads/main' &&
+          ((github.event_name == 'workflow_dispatch' && inputs.publish) ||
+          (github.event_name == 'push' && github.event.before == 'ba340915d4c8f3c34ee1c9fbb32236560c4023b0'))
         env:
           MIRONA_HOSTED_AUTH_CONFIG: ${{ vars.MIRONA_HOSTED_AUTH_CONFIG }}
         run: node frontend/scripts/verify-pages.mjs --configure-hosted
@@ -36,7 +44,10 @@ jobs:
           path: frontend/dist
 
   deploy:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.publish) ||
+      (github.event_name == 'push' && github.event.before == 'ba340915d4c8f3c34ee1c9fbb32236560c4023b0'))
     needs: build
     runs-on: ubuntu-latest
     permissions:
