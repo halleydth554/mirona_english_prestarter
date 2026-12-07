@@ -50,7 +50,8 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
       options:[{id:'a',label:'Van'},{id:'b',label:'Book'}]}};
     let classRequests=0;
     const recoverEmptyClassList=location.search.includes('verify-empty-classes');
-    let names=Array.from({length:7},(_,i)=>({id:'learner-'+i,display_name:'Fixture learner '+(i+1),student_code:'UI-0'+(i+1),status:'active'}));
+    let names=Array.from({length:7},(_,i)=>({id:'learner-'+i,enrollment_id:'enrollment-'+i,
+      display_name:'Fixture learner '+(i+1),student_code:'UI-0'+(i+1),status:'active'}));
     const actualFetch=window.fetch.bind(window);
     const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}});
     window.fetch=async(input,init)=>{
@@ -109,6 +110,7 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
         case 'publish_assignment_question':approvedQuestion=pendingQuestion;pendingQuestion=undefined;return json(null);
         case 'beta_worlds':return json(worlds);
         case 'beta_roster':return json(names);
+        case 'remove_student_from_class':names=names.filter(n=>n.enrollment_id!==args.p_enrollment);return json(null);
         case 'video_admin_setup_status':return json({can_manage:true,version:videoPolicy?.version??null,
           notice:videoPolicy?.notice??null,drive_ready:false,current_permission:!!args.p_student&&consent,
           can_withdraw:!!args.p_student&&consent});
@@ -324,6 +326,9 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     await see('Permission has yet to be recorded for fixture-v1.');
     await click('Record verified permission');
     await see('Permission recorded for fixture-v1.');
+    await click('Remove from this class', 'summary');
+    await click('Remove learner');
+    await waitFor('!document.body.innerText.includes("Fixture learner 1") && document.body.innerText.includes("Fixture learner 2")', 'refreshed roster after ending enrollment');
     await go(beta + 'management.html?ui-fixture=1&admin-fixture=1#/admin/bank-editor', 'Assignment questions');
     await viewport(390, 920, true);
     await bounds(390);

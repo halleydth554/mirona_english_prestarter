@@ -337,6 +337,9 @@ function LearnerName({ row, org, connection, refresh, transfer }: {
         setMessage(transfer ? 'Check the login name. For a new learner, first use Connect an account → Learner without email.' :
           'Check the login name. For a new learner, ask your administrator to connect a sign-in account first.');
       } else if (reply.error.code === '42501') setMessage('Check that you have permission and the learner is still enrolled in this class.');
+      else if (action === 'remove_student_from_class' && (reply.error.code === '40001' || reply.error.code === '22023')) {
+        setMessage('The enrollment changed. Reload this class before trying again.');
+      }
       else setMessage('Could not update this learner.');
     } catch { setMessage('Could not update this learner.'); } finally { setBusy(false); }
   }
@@ -367,6 +370,14 @@ function LearnerName({ row, org, connection, refresh, transfer }: {
       {transfer.classes.filter(group => group.id !== transfer.from).map(group =>
         <option key={group.id} value={group.id}>{group.title}</option>)}</select></label>
       <button disabled={busy}>Move learner</button></form></details>}
+    {transfer && <details><summary>Remove from this class</summary>
+      <p>The learner will lose access to this class. Their account and previous results will stay on record.</p>
+      <button type="button" disabled={busy} onClick={() => {
+        if (window.confirm('Remove this learner from the selected class?')) {
+          void change('remove_student_from_class', { p_class: transfer.from, p_enrollment: row.enrollment_id });
+        }
+      }}>Remove learner</button>
+    </details>}
     {row.status === 'active' && <DeviceSettings key={row.enrollment_id} org={org} enrollment={row.enrollment_id} connection={connection} />}
     {transfer && row.status === 'active' && <GuardianConsent connection={connection} org={org} student={row.id} />}
     {message && <p role="alert">{message}</p>}

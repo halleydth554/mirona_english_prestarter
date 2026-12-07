@@ -25,11 +25,11 @@ insert into students(org_id, id) values (id(1), id(21));
 insert into teachers(org_id, id) values (id(2), id(22)), (id(1), id(23));
 insert into beta_student_details(org_id, student_id, student_code) values (id(1), id(21), 'TEST-01');
 insert into classes(org_id, id, title, code) values (id(1), id(30), 'Synthetic existing class', 'A');
-insert into enrollments(org_id, student_id, class_id, started_at) values (id(1), id(21), id(30), now());
+insert into enrollments(org_id, id, student_id, class_id, started_at) values (id(1), id(31), id(21), id(30), now());
 
 set local role authenticated;
 do $$
-declare new_class uuid; new_teacher uuid; replacement uuid; assignment uuid;
+declare new_class uuid; new_teacher uuid; replacement uuid; assignment uuid; device uuid;
 begin
   perform set_config('request.jwt.claims', jsonb_build_object(
     'sub', id(10), 'session_id', id(11), 'aal', 'aal1', 'exp', extract(epoch from now()) + 900
@@ -37,6 +37,11 @@ begin
   begin
     perform mirona_api.create_class(id(1), 'Synthetic class', 'B');
     raise exception 'AAL1 may create a class';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform mirona_api.remove_student_from_class(id(1),id(30),id(31));
+    raise exception 'AAL1 removed a learner from a class';
   exception when insufficient_privilege then null;
   end;
   begin
@@ -110,6 +115,26 @@ begin
   if jsonb_array_length(mirona_api.student_login_classes()) <> 1 then raise exception 'Class was not listed'; end if;
   perform mirona_api.set_class_public_practice(id(1), id(30), false);
   if jsonb_array_length(mirona_api.student_login_classes()) <> 0 then raise exception 'Class was not hidden'; end if;
+  device:=(mirona_api.issue_student_device(id(1),id(31))->>'id')::uuid;
+  begin
+    perform mirona_api.remove_student_from_class(id(1),new_class,id(31));
+    raise exception 'Removed an enrollment for a different class';
+  exception when invalid_parameter_value then null; end;
+  perform mirona_api.remove_student_from_class(id(1),id(30),id(31));
+  if mirona_api.beta_roster(id(1),id(30)) <> '[]'::jsonb
+    then raise exception 'Removed learner is still in the class roster'; end if;
+  begin
+    perform mirona_api.remove_student_from_class(id(1),id(30),id(31));
+    raise exception 'An ended enrollment could be removed twice';
+  exception when serialization_failure then null; end;
+  perform set_config('admin_class_test.revoked_device',device::text,true);
 end $$;
 reset role;
+do $$ begin
+  if not exists(select 1 from enrollments where id=id(31) and ended_at is not null)
+    or not exists(select 1 from profiles where id=id(21) and auth_subject=id(12) and status='active')
+    then raise exception 'Learner removal did not preserve the enrollment history and account'; end if;
+  if not exists(select 1 from student_devices where id=current_setting('admin_class_test.revoked_device')::uuid and revoked_at is not null)
+    then raise exception 'Device retained access after removal'; end if;
+end $$;
 rollback;

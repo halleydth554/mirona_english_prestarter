@@ -55,6 +55,7 @@ try {
     (Join-Path $mironaRepo 'backend/supabase/migrations/20261206000300_hosted_assignment_playback.sql'),
     (Join-Path $mironaRepo 'backend/supabase/migrations/20261206000400_video_assignment_readiness.sql'),
     (Join-Path $mironaRepo 'backend/supabase/migrations/20261206000500_assignment_attempt_limits.sql'),
+    (Join-Path $mironaRepo 'backend/supabase/migrations/20261206000600_remove_learner_from_class.sql'),
     (Join-Path $PSScriptRoot 'assignment-question-bank.sql'),
     (Join-Path $PSScriptRoot 'admin-class-management.sql'),
     (Join-Path $PSScriptRoot 'student-portal.sql'),
