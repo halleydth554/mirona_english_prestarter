@@ -107,7 +107,52 @@ function PageControls({ page, count, onPage }: { page: number; count?: number; o
   </div>;
 }
 
-export function AdminCatalog({ connection, org }: School) {
+export function AdminCatalog({ connection, org, group }: School & { group: { id: string; title: string } }) {
+  const lessons = useSchoolData<(SchoolWorld & { included: boolean })[]>(org + ':' + group.id, async signal =>
+    rpc(connection).rpc('class_curriculum', { p_org: org, p_class: group.id }).abortSignal(signal));
+  const [pending, setPending] = useState<string>();
+  const [message, setMessage] = useState('');
+  const [libraryOpen, setLibraryOpen] = useState(false);
+
+  async function setIncluded(lesson: SchoolWorld & { included: boolean }) {
+    if (lesson.included && !window.confirm('Remove this lesson and its active assignments from ' + group.title + '?')) return;
+    setPending(lesson.version_id);
+    setMessage('');
+    try {
+      const reply = await rpc(connection).rpc('set_class_curriculum_lesson', {
+        p_org: org, p_class: group.id, p_version: lesson.version_id, p_included: !lesson.included,
+      });
+      if (reply.error) {
+        setMessage(reply.error.code === '42501' ? 'Your account needs permission to publish to a class curriculum.' :
+          'Could not update this lesson. Refresh the curriculum and try again.');
+        return;
+      }
+      setMessage(lesson.included ? 'Lesson removed from ' + group.title + '.' : 'Lesson added to ' + group.title + '.');
+      lessons.reload();
+    } catch { setMessage('Could not update this class curriculum. Try again.'); }
+    finally { setPending(undefined); }
+  }
+
+  return <>
+    <section className="beta-panel"><h3>{group.title} curriculum</h3>
+      {lessons.error ? <p role="alert">Could not load this class curriculum. <button type="button" onClick={lessons.reload}>Try again</button></p> :
+        !lessons.data ? <p role="status">Loading curriculum…</p> : !lessons.data.length ? <p>No reviewed lessons are available to add.</p> :
+        <ul className="beta-reading">{lessons.data.map(lesson => <li key={lesson.version_id}>
+          <strong>{lesson.title}</strong> · v{lesson.version} · {lesson.included ? 'In this class' : 'Available to add'}
+          <p>{lesson.summary}</p>
+          <button type="button" disabled={!!pending} onClick={() => void setIncluded(lesson)}>
+            {lesson.included ? 'Remove from class' : 'Add to class'}</button>
+        </li>)}</ul>}
+      {message && <p role="status">{message}</p>}
+    </section>
+    <details className="beta-panel" onToggle={event => setLibraryOpen(event.currentTarget.open)}><summary>School lesson library</summary>
+      <p>Manage approved lesson versions that are available to add to a class.</p>
+      {libraryOpen && <SchoolLessonLibrary connection={connection} org={org} />}
+    </details>
+  </>;
+}
+
+function SchoolLessonLibrary({ connection, org }: School) {
   const [page, setPage] = useState(0);
   const lessons = useSchoolData<LessonVersion[]>(`${org}:${page}`, async signal => connection.client.schema('mirona_v2')
     .from('lesson_versions').select('id,title,summary,version,status')
@@ -147,6 +192,7 @@ function LessonRow({ row, connection, org, refresh, republishStatus }: School & 
       }) : rpc(connection).rpc('release_lesson', { ...scope, p_action: action }));
       if (!result.error) { refresh(); return; }
       setFailure(result.error.code === '42501' ? 'This action requires a curriculum permission.' :
+        result.error.code === '55006' ? 'This version is still in a class curriculum. Manage its availability from the class curriculum.' :
         (action === 'publish' || action === 'republish') && result.error.message === 'Review required before publishing' ?
           'Check the lesson review, placement and approved assets before publishing.' :
         action === 'republish' && result.error.message === 'Another version is active' ? republishReasons.active_version :

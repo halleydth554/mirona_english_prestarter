@@ -41,6 +41,7 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     let pendingQuestion;
     let approvedQuestion;
     let curriculumStatus='archived';
+    const classLessons={'fixture-class':new Set(['version-0']),'fixture-other-class':new Set(['version-0','version-1'])};
     let videoPolicy, consent=false;
     let videoPublished=false, videoSubmitted=false, readinessChecks=0;
     const videoActivity={id,revision:1,published:true,title:'Say the words on video',instructions:'Say two words.',reference_url:null,
@@ -93,7 +94,8 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
         case 'fixture.png':return new Response(Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP2sAAAAASUVORK5CYII='),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/png'}});
         case 'public_student_explore':return json([{id:'item-1',text:'Reviewed text',
           ...(location.search.includes('published-explore') && args.p_version==='version-1' ? {explore:numberExplore} : {})}]);
-        case 'classes':return json([{id:'fixture-class',title:'Fixture class'}]);
+        case 'classes':return json([{id:'fixture-class',title:'Fixture class'},
+          ...(staffRole==='admin'?[{id:'fixture-other-class',title:'Fixture other class'}]:[])]);
         case 'teachers':return json([{id,profiles:{display_name:'Fixture teacher',status:'active'}}]);
         case 'account_connection_profiles':return json([{profile_id:id,display_name:'Unconnected fixture profile',roster_code:null}]);
         case 'lesson_versions':return json([{id,version:1,title:'Fixture curriculum entry',summary:'A reviewed lesson',status:curriculumStatus,
@@ -109,6 +111,12 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
           return json(id);
         case 'publish_assignment_question':approvedQuestion=pendingQuestion;pendingQuestion=undefined;return json(null);
         case 'beta_worlds':return json(worlds);
+        case 'staff_class_worlds':return json(worlds);
+        case 'class_curriculum':return json(worlds.map(world=>({...world,included:classLessons[args.p_class]?.has(world.version_id)??false})));
+        case 'set_class_curriculum_lesson':
+          if(args.p_included)classLessons[args.p_class].add(args.p_version);
+          else classLessons[args.p_class].delete(args.p_version);
+          return json(null);
         case 'beta_roster':return json(names);
         case 'remove_student_from_class':names=names.filter(n=>n.enrollment_id!==args.p_enrollment);return json(null);
         case 'video_admin_setup_status':return json({can_manage:true,version:videoPolicy?.version??null,
@@ -287,8 +295,21 @@ export async function betaBrowser({ beta, rpc, value, waitFor, go, see, viewport
     await go(beta + 'auth.html?ui-fixture=1&admin-fixture=1#admin/teachers', 'Fixture teacher');
     await see('Connect an account');
     await click('Curriculum');
+    await see('Fixture class curriculum');
+    await value('window.confirm = () => true');
+    await click('Remove from class', '.live-staff-content section button');
+    await see('Lesson removed from Fixture class.');
+    await choose('.live-staff-content label select', 'fixture-other-class');
+    await see('Fixture other class curriculum');
+    await waitFor('document.querySelector(".live-staff-content section li")?.textContent.includes("In this class")', 'other class still has its lesson');
+    await choose('.live-staff-content label select', 'fixture-class');
+    await see('Fixture class curriculum');
+    await waitFor('document.querySelector(".live-staff-content section li")?.textContent.includes("Available to add")', 'first class retained its own change');
+    await click('School lesson library', 'summary');
     await see('Fixture curriculum entry');
     await rpc('Page.reload');
+    await see('Fixture class curriculum');
+    await click('School lesson library', 'summary');
     await see('Fixture curriculum entry');
     await value('window.confirm = () => true');
     await see('Republish lesson');

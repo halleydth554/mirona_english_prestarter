@@ -215,6 +215,67 @@ end $$;
 reset role;
 rollback to hosted_playback;
 
+savepoint class_curriculum;
+update organizations set public_catalog=true where id=id(1);
+update classes set public_student_login=true where org_id=id(1);
+insert into teacher_class_assignments(org_id,teacher_id,class_id,started_at) values(id(1),id(21),id(32),now());
+set local role authenticated;
+do $$
+begin
+  perform assignment_bank_test.claim(13);
+  perform set_config('request.jwt.claims',(current_setting('request.jwt.claims')::jsonb || '{"aal":"aal2"}'::jsonb)::text,true);
+  perform mirona_api.set_class_curriculum_lesson(id(1),id(32),id(45),true);
+  perform mirona_api.set_class_curriculum_lesson(id(1),id(31),id(45),false);
+  if jsonb_array_length(mirona_api.class_curriculum(id(1),id(31)))<>1 or
+    mirona_api.class_curriculum(id(1),id(31))#>>'{0,included}' is distinct from 'false' or
+    mirona_api.class_curriculum(id(1),id(32))#>>'{0,included}' is distinct from 'true' then
+    raise exception 'Curriculum removal affected another class'; end if;
+  begin
+    perform mirona_api.release_lesson(id(1),id(45),'archive');
+    raise exception 'A school archive removed a lesson still needed in another class';
+  exception when object_in_use then null; end;
+  perform assignment_bank_test.claim(11);
+  if mirona_api.staff_class_worlds(id(1),id(31)) <> '[]'::jsonb
+    or jsonb_array_length(mirona_api.staff_class_worlds(id(1),id(32)))<>1 then
+    raise exception 'One teacher sees the same lessons in both classes'; end if;
+  begin
+    perform mirona_api.beta_save_assignment(id(1),id(31),id(45),1,'[{"exercise":"choice","count":1}]',false);
+    raise exception 'Teacher assigned a lesson excluded from this class';
+  exception when invalid_parameter_value then null; end;
+  begin
+    perform mirona_api.assignment_bank_questions(id(1),id(31),id(45),'choice');
+    raise exception 'Teacher opened the bank for a lesson excluded from this class';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform mirona_api.video_save_assignment(id(1),id(31),id(45),0,false,'Fixture','Instructions',null,true,true,true,null,null,null);
+    raise exception 'Teacher created video homework for an excluded lesson';
+  exception when invalid_parameter_value then null; end;
+  perform assignment_bank_test.claim(12);
+  if mirona_api.beta_student_home(id(1))->'worlds' <> '[]'::jsonb then
+    raise exception 'Learner sees a lesson from another class'; end if;
+  begin
+    perform mirona_api.beta_explore(id(1),id(45));
+    raise exception 'Learner opened a hidden lesson directly';
+  exception when insufficient_privilege then null; end;
+  begin
+    perform mirona_api.start_verified_choice(id(1),id(79),id(45),'pick');
+    raise exception 'Learner opened verified choice for a hidden lesson';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+set local role anon;
+do $$ begin
+  if mirona_api.public_student_worlds(id(31)) <> '[]'::jsonb
+    or jsonb_array_length(mirona_api.public_student_worlds(id(32)))<>1 then
+    raise exception 'Basic Practice did not use the selected class curriculum'; end if;
+  begin
+    perform mirona_api.public_student_explore(id(31),id(45));
+    raise exception 'Public Explore exposed a hidden lesson directly';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+rollback to class_curriculum;
+
 update environment set name='local';
 set local role authenticated;
 do $$

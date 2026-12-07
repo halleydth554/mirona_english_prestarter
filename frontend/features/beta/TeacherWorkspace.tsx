@@ -41,7 +41,8 @@ export default function TeacherWorkspace({ connection, identity, rosterVersion, 
   const [path, setPath] = useState(() => location.hash);
   const section = path.replace(/^#\/?/, '').split('/').slice(0, 2).join('/');
   const panel = pages.find(([key]) => section === `${identity.role}/${key}` || legacyPages[section] === key)?.[0] ?? 'overview';
-  const classPage = panel === 'classes' || panel === 'students' || panel === 'assignments' || panel === 'results' || panel === 'reports';
+  const classPage = panel === 'classes' || panel === 'students' || panel === 'curriculum' || panel === 'lessons' ||
+    panel === 'assignments' || panel === 'results' || panel === 'reports';
   const [classId, setClass] = useState('');
   const [lessonId, setLesson] = useState('');
   const classes = useSchoolData<StaffClass[]>(classPage || panel === 'overview' ? org : '', async signal => {
@@ -57,8 +58,8 @@ export default function TeacherWorkspace({ connection, identity, rosterVersion, 
     return list.eq('org_id', org).eq('status', 'active').order('title').abortSignal(signal);
   });
   const actualClass = classes.data?.find(row => row.id === classId) ?? classes.data?.[0];
-  const catalog = useSchoolData<SchoolWorld[]>(panel === 'lessons' || panel === 'assignments' ? org : '', async signal =>
-    rpc(connection).rpc('beta_worlds', { p_org: org }).abortSignal(signal));
+  const catalog = useSchoolData<SchoolWorld[]>(actualClass && (panel === 'lessons' || panel === 'assignments') ? org + ':' + actualClass.id : '', async signal =>
+    rpc(connection).rpc('staff_class_worlds', { p_org: org, p_class: actualClass?.id }).abortSignal(signal));
   const actualLesson = catalog.data?.find(row => row.lesson_id === lessonId) ?? catalog.data?.[0];
   const showRoster = panel === 'students' || (panel === 'classes' && !admin);
   const roster = useSchoolData<Learner[]>(showRoster && actualClass ? actualClass.id + ':' + rosterVersion : '',
@@ -101,11 +102,12 @@ export default function TeacherWorkspace({ connection, identity, rosterVersion, 
     {panel === 'classes' && admin &&
       <ClassSettings org={org} connection={connection} group={actualClass} refresh={classes.reload} select={setClass} />}
     {panel === 'teachers' && <><AdminRecords org={org} connection={connection} view="teachers" revision={rosterVersion} />{accounts?.('teacher')}</>}
-    {panel === 'curriculum' && <AdminCatalog org={org} connection={connection} />}
+    {panel === 'curriculum' && actualClass &&
+      <AdminCatalog key={actualClass.id} org={org} connection={connection} group={actualClass} />}
     {panel === 'questions' && <AssignmentQuestionBank org={org} connection={connection} />}
     {(panel === 'media' || panel === 'audit') && <AdminRecords key={panel} org={org} connection={connection} view={panel} />}
-    {(panel === 'lessons' || panel === 'assignments') && (catalog.error ? <p role="alert">The lesson catalog could not be loaded. <button type="button" onClick={catalog.reload}>Try again</button></p> :
-      !catalog.data ? <p role="status">Loading lessons…</p> : catalog.data.length === 0 && <p>No reviewed lesson is available for this school.</p>)}
+    {(panel === 'lessons' || panel === 'assignments') && actualClass && (catalog.error ? <p role="alert">The lesson catalog could not be loaded. <button type="button" onClick={catalog.reload}>Try again</button></p> :
+      !catalog.data ? <p role="status">Loading lessons…</p> : catalog.data.length === 0 && <p>No lessons are in this class curriculum. Ask an administrator to add a lesson.</p>)}
     {panel === 'lessons' && <ul className="beta-reading">{catalog.data?.map(row => <li key={row.lesson_id}>
       <strong>{row.title}</strong> · v{row.version}<p>{row.summary}</p></li>)}</ul>}
     {panel === 'assignments' && actualClass && actualLesson && <section className="beta-panel"><h2>Assignment Builder</h2>
